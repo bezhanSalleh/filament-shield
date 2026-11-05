@@ -59,15 +59,21 @@ class FilamentShieldPlugin implements FilamentPlugin
         //
     }
 
+    /**
+     * Translated defaults stay closures: Filament resolves resource properties
+     * while registering routes during its own boot, which can run before this
+     * package's translations are loaded. An eager __() there would make the
+     * translator cache an empty group for the rest of the request.
+     */
     protected function getPluginDefaults(): array
     {
         return [
-            'modelLabel' => __('filament-shield::filament-shield.resource.label.role'),
-            'pluralModelLabel' => __('filament-shield::filament-shield.resource.label.roles'),
+            'modelLabel' => fn (): string => __('filament-shield::filament-shield.resource.label.role'),
+            'pluralModelLabel' => fn (): string => __('filament-shield::filament-shield.resource.label.roles'),
 
-            'navigationGroup' => __('filament-shield::filament-shield.nav.group'),
-            'navigationLabel' => __('filament-shield::filament-shield.nav.role.label'),
-            'navigationIcon' => __('filament-shield::filament-shield.nav.role.icon'),
+            'navigationGroup' => fn (): string => __('filament-shield::filament-shield.nav.group'),
+            'navigationLabel' => fn (): string => __('filament-shield::filament-shield.nav.role.label'),
+            'navigationIcon' => fn (): string => __('filament-shield::filament-shield.nav.role.icon'),
             'activeNavigationIcon' => 'heroicon-s-shield-check',
         ];
     }
