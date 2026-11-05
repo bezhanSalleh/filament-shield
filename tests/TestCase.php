@@ -105,6 +105,9 @@ class TestCase extends Orchestra
         ]);
 
         // Application
+        // Explicit so a workbench build (which writes the skeleton .env) cannot switch tests to database-backed stores.
+        config()->set('cache.default', 'array');
+        config()->set('session.driver', 'array');
         config()->set('app.key', 'base64:' . base64_encode(random_bytes(32)));
         config()->set('view.compiled', sys_get_temp_dir());
     }
