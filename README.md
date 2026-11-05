@@ -221,7 +221,7 @@ Return a `string` to use as the permission key, or `null` to fall back to the de
               strict: true
         )) {
             $subject = str($subject)
-                ->prepend($resource::getNavigationGroup())
+                ->prepend($entity::getNavigationGroup())
                 ->trim()
                 ->toString();
   
