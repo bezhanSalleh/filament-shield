@@ -32,5 +32,14 @@ Today a typed guard creates permissions for every submitted entity. With guards 
 ## D10. Policy checks and the default guard, documented not changed
 spatie's `hasPermissionTo()` without an explicit guard uses `auth.defaults.guard` when the model carries it. Apps that authorise API requests against a non-default guard must either set the model's `$guard_name` or pass the guard explicitly. Shield documents this in the README rather than changing policy generation.
 
+## D12. Testbench Workbench for page and form tests, scoped to its own test case
+awcodes/filament-curator boots a `workbench/` application (panel providers, models, migrations, seeders declared in `testbench.yaml`) through Testbench's `WithWorkbench`, which gives tests real panel routes and `composer serve` a browsable app. Adopted, with one adaptation: the workbench is bound to a dedicated `WorkbenchTestCase` and the `tests/Workbench` directory instead of the base test case, so the existing unit and feature tests keep their lean fixtures and catalogue counts. The base test case fixes its provider list, so `WorkbenchTestCase` registers the workbench providers explicitly rather than relying on the trait's yaml lookup, which that override would shadow. The workbench ships two panels on two guards (`admin` on `web`, `staff` on `staff`) with one shared and one guard-specific resource, which is exactly the shape the guard feature needs.
+
+## D13. PHP 8.5 in the test matrix
+Laravel 13 supports PHP 8.5 and the package constraint already admits it (`^8.3` includes 8.5). Added to the matrix alongside 8.4, 8.3 and 8.2.
+
+## D14. Two behaviours left as they were
+Custom permission labels pass through `Str::headline()` as before, so an explicit label of `Special API Call` renders as `Special Api Call`; changing that would alter existing labels. Filament's Dashboard page stays excluded from the catalogue by default, so `View:Dashboard` is not a grantable permission out of the box. Both surfaced while writing the guard tests and the tests were adjusted, not the code.
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
