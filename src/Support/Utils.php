@@ -12,6 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use RuntimeException;
+use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
@@ -28,6 +29,46 @@ class Utils
     public static function getFilamentAuthGuard(): string
     {
         return Filament::getCurrentOrDefaultPanel()?->getAuthGuard() ?? '';
+    }
+
+    /**
+     * The authenticatable model behind the panel's auth guard, falling back
+     * to the configured auth provider model.
+     */
+    public static function getAuthProviderModelForPanel(?Panel $panel = null): string
+    {
+        $guard = ($panel ?? Filament::getCurrentOrDefaultPanel())?->getAuthGuard();
+        $provider = $guard ? config("auth.guards.{$guard}.provider") : null;
+        $model = $provider ? config("auth.providers.{$provider}.model") : null;
+
+        return is_string($model) && $model !== '' ? $model : static::getAuthProviderFQCN();
+    }
+
+    /**
+     * The guards the panel's authenticatable model can carry, resolved the way
+     * spatie/laravel-permission does: an explicit guard on the model, else every
+     * auth guard whose provider is that model.
+     *
+     * @return array<int, string>
+     */
+    public static function getGuardsForPanel(?Panel $panel = null): array
+    {
+        return Guard::getNames(static::getAuthProviderModelForPanel($panel))->values()->all();
+    }
+
+    /**
+     * Guard select options for the role form, labelled from the optional
+     * `filament-shield.guards` map.
+     *
+     * @return array<string, string>
+     */
+    public static function getGuardOptions(?Panel $panel = null): array
+    {
+        $labels = (array) config('filament-shield.guards', []);
+
+        return collect(static::getGuardsForPanel($panel))
+            ->mapWithKeys(fn (string $guard): array => [$guard => (string) ($labels[$guard] ?? $guard)])
+            ->toArray();
     }
 
     public static function isResourcePublished(Panel $panel): bool
@@ -247,16 +288,25 @@ class Utils
         );
     }
 
-    public static function createPermission(string $name): string
+    public static function createPermission(string $name, ?string $guard = null): string
     {
         return static::getPermissionModel()::firstOrCreate(
-            ['name' => $name, 'guard_name' => static::getFilamentAuthGuard()],
+            ['name' => $name, 'guard_name' => $guard ?? static::getFilamentAuthGuard()],
         )->name;
     }
 
+    /**
+     * Grant the super admin role the given permissions. Only permissions that
+     * exist under the role's own guard are attached; spatie rejects any other.
+     */
     public static function giveSuperAdminPermission(string | array | Collection $permissions): void
     {
         if (! static::isSuperAdminDefinedViaGate() && static::isSuperAdminEnabled()) {
+
+            $names = collect(is_string($permissions) ? [$permissions] : $permissions)
+                ->map(fn (mixed $permission): string => is_string($permission) ? $permission : $permission->name)
+                ->unique()
+                ->values();
 
             if (static::isTenancyEnabled() && $tenantModel = static::getTenantModel()) {
 
@@ -264,12 +314,12 @@ class Utils
 
                 foreach ($tenants as $tenant) {
                     $superAdmin = static::createRole(tenantId: $tenant->getKey());
-                    $superAdmin->givePermissionTo($permissions);
+                    static::grantMatchingGuardPermissions($superAdmin, $names);
                 }
 
             } else {
                 $superAdmin = static::createRole();
-                $superAdmin->givePermissionTo($permissions);
+                static::grantMatchingGuardPermissions($superAdmin, $names);
             }
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -278,25 +328,39 @@ class Utils
 
     public static function generateForResource(string $resourceKey): void
     {
+        $guards = FilamentShield::getResources()[$resourceKey]['guards'] ?? [static::getFilamentAuthGuard()];
+
         $permissions = collect(FilamentShield::getResourcePermissions($resourceKey))
-            ->map(static::createPermission(...))
+            ->crossJoin($guards)
+            ->map(fn (array $pair): string => static::createPermission($pair[0], $pair[1]))
+            ->unique()
             ->toArray();
 
         static::giveSuperAdminPermission($permissions);
     }
 
-    public static function generateForPageOrWidget(string $name): void
+    /**
+     * @param  array<int, string>  $guards
+     */
+    public static function generateForPageOrWidget(string $name, array $guards = []): void
     {
-        static::giveSuperAdminPermission(static::createPermission($name));
+        $guards = $guards === [] ? [static::getFilamentAuthGuard()] : $guards;
+
+        foreach ($guards as $guard) {
+            static::createPermission($name, $guard);
+        }
+
+        static::giveSuperAdminPermission($name);
     }
 
     public static function generateForExtraPermissions(): void
     {
-        $customPermissions = collect(FilamentShield::getCustomPermissions())->keys();
+        $customPermissions = collect(FilamentShield::getCustomPermissionGuards());
 
         if ($customPermissions->isNotEmpty()) {
             $permissions = $customPermissions
-                ->map(static::createPermission(...))
+                ->map(fn (string $guard, string $name): string => static::createPermission($name, $guard))
+                ->values()
                 ->toArray();
 
             static::giveSuperAdminPermission($permissions);
@@ -368,6 +432,21 @@ class Utils
             ->snake()
             ->replace('__', '_')
             ->toString();
+    }
+
+    /**
+     * @param  Collection<int, string>  $names
+     */
+    protected static function grantMatchingGuardPermissions(Role $role, Collection $names): void
+    {
+        $permissions = static::getPermissionModel()::query()
+            ->whereIn('name', $names)
+            ->where('guard_name', $role->guard_name)
+            ->get();
+
+        if ($permissions->isNotEmpty()) {
+            $role->givePermissionTo($permissions);
+        }
     }
 
     protected static function hasPathSegment(string $path, string $segment): bool

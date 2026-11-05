@@ -286,7 +286,7 @@ class GenerateCommand extends Command
             ->values()
             ->each(function (array $page): void {
                 if (in_array($this->generatorOption, ['permissions', 'policies_and_permissions'], true)) {
-                    Utils::generateForPageOrWidget(array_key_first($page['permissions']));
+                    Utils::generateForPageOrWidget(array_key_first($page['permissions']), $page['guards'] ?? []);
                 }
             });
     }
@@ -297,7 +297,7 @@ class GenerateCommand extends Command
             ->values()
             ->each(function (array $widget): void {
                 if (in_array($this->generatorOption, ['permissions', 'policies_and_permissions'], true)) {
-                    Utils::generateForPageOrWidget(array_key_first($widget['permissions']));
+                    Utils::generateForPageOrWidget(array_key_first($widget['permissions']), $widget['guards'] ?? []);
                 }
             });
     }

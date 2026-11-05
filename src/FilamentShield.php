@@ -83,6 +83,52 @@ class FilamentShield
         return once(fn (): ?array => $this->transformCustomPermissions($localized));
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function getCustomPermissionGuards(): array
+    {
+        return once(fn (): array => $this->transformCustomPermissionGuards());
+    }
+
+    /**
+     * Entities that are reachable under the given guard.
+     *
+     * @param  array<string, array<string, mixed>>|null  $entities
+     * @return array<string, array<string, mixed>>
+     */
+    public function entitiesForGuard(?array $entities, ?string $guard): array
+    {
+        if (blank($guard)) {
+            return $entities ?? [];
+        }
+
+        return array_filter($entities ?? [], fn (array $entity): bool => in_array($guard, $entity['guards'] ?? [], true));
+    }
+
+    /**
+     * Every permission key that may be granted to a role of the given guard.
+     *
+     * @return array<int, string>
+     */
+    public function getEntitiesPermissionsFor(string $guard): array
+    {
+        $resourcePermissions = collect($this->entitiesForGuard($this->getResources(), $guard))
+            ->flatMap(fn (array $resource): array => collect($resource['permissions'])->pluck('key')->all());
+
+        $customPermissions = collect($this->getCustomPermissionGuards())
+            ->filter(fn (string $permissionGuard): bool => $permissionGuard === $guard)
+            ->keys();
+
+        return $resourcePermissions
+            ->merge($this->getEntityPermissionKeys($this->entitiesForGuard($this->getPages(), $guard)))
+            ->merge($this->getEntityPermissionKeys($this->entitiesForGuard($this->getWidgets(), $guard)))
+            ->merge($customPermissions)
+            ->unique()
+            ->values()
+            ->toArray();
+    }
+
     public function defaultPermissionKeyBuilder(string $affix, string $separator, string $subject, string $case): string
     {
         return $this->format($case, $affix) . $separator . $this->format($case, $subject);

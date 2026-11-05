@@ -7,6 +7,7 @@ namespace BezhanSalleh\FilamentShield\Concerns;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Closure;
 use Filament\Widgets\WidgetConfiguration;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 trait HasEntityTransformers
@@ -20,6 +21,7 @@ trait HasEntityTransformers
                     'resourceFqcn' => $resource,
                     'model' => class_basename($resource::getModel()),
                     'modelFqcn' => str($resource::getModel())->toString(),
+                    'guards' => $this->guardsFor('resources', $resource),
                     'permissions' => $this->getDefaultPermissionKeys($resource, $this->getDefaultPolicyMethodsOrFor($resource)),
                 ],
             ])
@@ -47,6 +49,7 @@ trait HasEntityTransformers
             ->mapWithKeys(fn (string $page): array => [
                 $page => [
                     'pageFqcn' => $page,
+                    'guards' => $this->guardsFor('pages', $page),
                     'permissions' => $this->getDefaultPermissionKeys($page, Utils::getConfig()->pages->prefix),
                 ],
             ])
@@ -63,6 +66,7 @@ trait HasEntityTransformers
             ->mapWithKeys(fn (string | WidgetConfiguration $widget): array => [
                 $widget => [
                     'widgetFqcn' => $this->getWidgetInstanceFromWidgetConfiguration($widget),
+                    'guards' => $this->guardsFor('widgets', $this->getWidgetInstanceFromWidgetConfiguration($widget)),
                     'permissions' => $this->getDefaultPermissionKeys($widget, Utils::getConfig()->widgets->prefix),
                 ],
             ])
@@ -87,28 +91,64 @@ trait HasEntityTransformers
      */
     public function transformCustomPermissions(bool $localized = false): ?array
     {
+        return $this->normalizedCustomPermissions()
+            ->mapWithKeys(fn (array $custom): array => [
+                $custom['key'] => $localized
+                    ? $this->getCustomPermissionLabel($custom['permission'], $custom['label'])
+                    : Str::of($custom['label'] ?? $custom['permission'])->headline()->toString(),
+            ])
+            ->toArray();
+    }
+
+    /**
+     * The guard each custom permission is created under: an explicit `guard`
+     * in the array form, otherwise the panel guard.
+     *
+     * @return array<string, string>
+     */
+    public function transformCustomPermissionGuards(): array
+    {
+        return $this->normalizedCustomPermissions()
+            ->mapWithKeys(fn (array $custom): array => [
+                $custom['key'] => $custom['guard'] ?? Utils::getFilamentAuthGuard(),
+            ])
+            ->toArray();
+    }
+
+    /**
+     * Accepts every config shape: a bare permission (numeric key), `key => label`,
+     * or `key => ['label' => ..., 'guard' => ...]`.
+     *
+     * @return Collection<int, array{key: string, permission: string, label: ?string, guard: ?string}>
+     */
+    protected function normalizedCustomPermissions(): Collection
+    {
         $permissionConfig = Utils::getConfig()->permissions;
         $formatKeys = $permissionConfig->format_custom_permission_keys ?? true;
 
-        return collect(Utils::getConfig()->custom_permissions)
-            ->mapWithKeys(function (string $label, int | string $key) use ($localized, $permissionConfig, $formatKeys): array {
-                $permission = is_numeric($key) ? $label : $key;
-                $configLabel = is_numeric($key) ? null : $label;
-
-                $formattedKey = $this->resolveCustomPermissionKey(
-                    $permission,
-                    $permissionConfig->case,
-                    $permissionConfig->separator,
-                    $formatKeys,
-                );
+        // Read the raw config: ShieldConfig wraps associative arrays, which would
+        // hide the array form of a custom permission behind a Fluent object.
+        return collect((array) config('filament-shield.custom_permissions', []))
+            ->map(function (string | array $value, int | string $key) use ($permissionConfig, $formatKeys): array {
+                $options = is_array($value) ? $value : [];
+                $permission = is_numeric($key) ? (string) (is_array($value) ? ($options['label'] ?? '') : $value) : $key;
+                $label = is_array($value)
+                    ? (isset($options['label']) ? (string) $options['label'] : null)
+                    : (is_numeric($key) ? null : $value);
 
                 return [
-                    $formattedKey => $localized
-                        ? $this->getCustomPermissionLabel($permission, $configLabel)
-                        : Str::of($label)->headline()->toString(),
+                    'key' => $this->resolveCustomPermissionKey(
+                        $permission,
+                        $permissionConfig->case,
+                        $permissionConfig->separator,
+                        $formatKeys,
+                    ),
+                    'permission' => $permission,
+                    'label' => $label,
+                    'guard' => filled($options['guard'] ?? null) ? (string) $options['guard'] : null,
                 ];
             })
-            ->toArray();
+            ->values();
     }
 
     /**

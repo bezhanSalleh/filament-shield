@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+use BezhanSalleh\FilamentShield\Resources\Roles\Pages\CreateRole;
+use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
+use BezhanSalleh\FilamentShield\Support\Utils;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Workbench\App\Filament\Resources\PostResource;
+use Workbench\App\Filament\Resources\TicketResource;
+use Workbench\App\Models\User;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Livewire\livewire;
+
+beforeEach(function () {
+    config()->set('filament-shield.super_admin.enabled', false);
+    Filament::setCurrentPanel('admin');
+    actingAs(User::factory()->create());
+});
+
+it('offers the guards the panel user model can carry, labelled from config', function () {
+    expect(Utils::getGuardOptions())->toBe(['web' => 'Admin Panel', 'staff' => 'Staff Panel']);
+
+    livewire(CreateRole::class)
+        ->assertSchemaComponentExists('guard_name', 'form', fn (Select $select): bool => $select->getOptions() === ['web' => 'Admin Panel', 'staff' => 'Staff Panel']);
+});
+
+it('persists only permissions whose entities belong to the selected guard', function () {
+    livewire(CreateRole::class)
+        ->fillForm([
+            'name' => 'staff_editor',
+            'guard_name' => 'staff',
+            PostResource::class => ['ViewAny:Post'],
+            TicketResource::class => ['ViewAny:Ticket'],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $role = Role::findByName('staff_editor', 'staff');
+
+    expect($role->permissions->pluck('name')->all())->toEqualCanonicalizing(['ViewAny:Post', 'ViewAny:Ticket'])
+        ->and($role->permissions->pluck('guard_name')->unique()->all())->toBe(['staff']);
+});
+
+it('drops a permission whose entity is not reachable under the selected guard', function () {
+    livewire(CreateRole::class)
+        ->fillForm([
+            'name' => 'web_editor',
+            'guard_name' => 'web',
+            PostResource::class => ['ViewAny:Post'],
+            TicketResource::class => ['ViewAny:Ticket'],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $role = Role::findByName('web_editor', 'web');
+
+    expect($role->permissions->pluck('name')->all())->toBe(['ViewAny:Post'])
+        ->and(Permission::where('name', 'ViewAny:Ticket')->where('guard_name', 'web')->exists())->toBeFalse();
+});
+
+it('keeps a role on its guard when edited', function () {
+    Permission::create(['name' => 'ViewAny:Ticket', 'guard_name' => 'staff']);
+    $role = Role::create(['name' => 'support', 'guard_name' => 'staff']);
+    $role->givePermissionTo('ViewAny:Ticket');
+
+    livewire(EditRole::class, ['record' => $role->getKey()])
+        ->assertSchemaStateSet(['guard_name' => 'staff'])
+        ->fillForm([TicketResource::class => ['ViewAny:Ticket', 'Update:Ticket']])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($role->fresh()->permissions->pluck('name')->all())->toEqualCanonicalizing(['ViewAny:Ticket', 'Update:Ticket'])
+        ->and(Permission::where('name', 'Update:Ticket')->value('guard_name'))->toBe('staff');
+});
+
+it('allows the same role name under another guard but not under the same one', function () {
+    Role::create(['name' => 'editor', 'guard_name' => 'web']);
+
+    livewire(CreateRole::class)
+        ->fillForm(['name' => 'editor', 'guard_name' => 'staff'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    livewire(CreateRole::class)
+        ->fillForm(['name' => 'editor', 'guard_name' => 'web'])
+        ->call('create')
+        ->assertHasFormErrors(['name']);
+});

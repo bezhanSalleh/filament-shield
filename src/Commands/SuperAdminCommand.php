@@ -110,7 +110,7 @@ class SuperAdminCommand extends Command
             $this->superAdminRole = Utils::createRole();
         }
 
-        $this->superAdminRole->syncPermissions(Utils::getPermissionModel()::pluck('id'));
+        $this->superAdminRole->syncPermissions(Utils::getPermissionModel()::where('guard_name', $this->superAdminRole->guard_name)->pluck('id'));
 
         $this->superAdmin
             ->unsetRelation('roles')

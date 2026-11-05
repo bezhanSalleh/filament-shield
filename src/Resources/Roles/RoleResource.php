@@ -22,12 +22,16 @@ use Filament\Panel;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
+use Livewire\Component as Livewire;
 use Override;
 
 class RoleResource extends Resource
@@ -53,17 +57,31 @@ class RoleResource extends Resource
                                 TextInput::make('name')
                                     ->label(__('filament-shield::filament-shield.field.name'))
                                     ->unique(
-                                        ignoreRecord: true, /** @phpstan-ignore-next-line */
-                                        modifyRuleUsing: fn (Unique $rule): Unique => Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->id) : $rule
+                                        ignoreRecord: true,
+                                        modifyRuleUsing: function (Unique $rule, Get $get): Unique {
+                                            $rule->where('guard_name', $get('guard_name'));
+
+                                            /** @phpstan-ignore-next-line */
+                                            return Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->id) : $rule;
+                                        }
                                     )
                                     ->required()
                                     ->maxLength(255),
 
-                                TextInput::make('guard_name')
+                                Select::make('guard_name')
                                     ->label(__('filament-shield::filament-shield.field.guard_name'))
+                                    ->options(function (?Model $record): array {
+                                        $options = Utils::getGuardOptions();
+                                        $current = $record?->getAttribute('guard_name');
+
+                                        return filled($current) && ! array_key_exists($current, $options)
+                                            ? [$current => $current] + $options
+                                            : $options;
+                                    })
                                     ->default(Utils::getFilamentAuthGuard())
-                                    ->nullable()
-                                    ->maxLength(255),
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(fn (Livewire $livewire, Set $set) => static::toggleSelectAllViaEntities($livewire, $set)),
 
                                 Select::make(config('permission.column_names.team_foreign_key'))
                                     ->label(__('filament-shield::filament-shield.field.team'))

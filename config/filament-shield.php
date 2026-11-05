@@ -250,9 +250,29 @@ return [
     | Keys are formatted per the Permission Builder settings above; set
     | permissions.format_custom_permission_keys to false to use them as-is.
     |
+    | A permission is created under the panel's auth guard. Use the array
+    | form to give it a label and a different guard:
+    |
+    |   'Api:SpecialCall' => ['label' => 'Special API Call', 'guard' => 'api'],
+    |
     */
 
     'custom_permissions' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Guard Labels
+    |--------------------------------------------------------------------------
+    |
+    | The role form offers every auth guard the panel's user model can carry.
+    | Map a guard to a friendlier label here; guards without an entry show
+    | their name.
+    |
+    |   'guards' => ['web' => 'Web Application', 'admin' => 'Admin Portal'],
+    |
+    */
+
+    'guards' => [],
 
     /*
     |--------------------------------------------------------------------------
