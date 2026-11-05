@@ -232,7 +232,10 @@ class SetupCommand extends Command
             $this->getTables()->each(fn (string $table) => DB::statement($this->getDropStatement($table)));
             Schema::enableForeignKeyConstraints();
 
-            DB::table('migrations')->where('migration', 'like', '%create_permission_tables')->delete();
+            $migrations = config('database.migrations');
+            $migrationsTable = is_array($migrations) ? ($migrations['table'] ?? 'migrations') : ($migrations ?: 'migrations');
+
+            DB::table($migrationsTable)->where('migration', 'like', '%create_permission_tables')->delete();
         }
 
         $this->{$this->callingMethod}('vendor:publish', [
