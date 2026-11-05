@@ -50,5 +50,8 @@ Filament registers resource routes while its own provider boots and asks `RoleRe
 ## D17. Tests stay independent of the workbench skeleton
 `composer build` writes the skeleton's `.env` (Laravel 13 defaults `CACHE_STORE=database`), which standalone, non-parallel test runs then read. The base test case now pins the cache and session stores to `array` instead of purging the skeleton before every test run as curator does, so `composer serve` can keep running while tests execute.
 
+## D18. The guard select only offers grantable guards; edits keep out-of-reach permissions
+With panel-scoped discovery (the default) the catalogue holds only the current panel's entities, so every other guard the user model carries would produce an empty form. The select now lists a guard only when at least one catalogue permission is reachable under it (the panel's own guard always stays), which also keeps guards that only custom permissions use. Separately, `EditRole` used to replace a role's permissions with whatever the form submitted, so editing a role from a panel that cannot see its entities dropped them; that predates this release but the guard select made it easy to reach. Edit now keeps permissions of the role's guard that the current catalogue cannot grant. Both are covered by red-to-green tests, and the workbench gained a `SHIELD_DISCOVER_ALL` switch to serve either mode.
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
