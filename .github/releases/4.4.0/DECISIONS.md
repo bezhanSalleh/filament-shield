@@ -1,0 +1,36 @@
+# Decisions log, release/4.4.0
+
+Each entry: what came up, what I chose, why. For review.
+
+## D1. #755 superseded instead of merged
+`config('database.migrations.table')` is null on the string form of the config that Laravel still accepts. Our fix mirrors Laravel's `MigrationServiceProvider`: array with `table` key, else the string, else `migrations`. Closing #755 as superseded keeps a single correct implementation; the contributor is credited in the release notes.
+
+## D2. #750 closed as superseded by #751
+Same README line. #751 additionally fixes the example crashing on custom permissions where `$affix` is null.
+
+## D3. Pest 5 and Test Impact Analysis, following Pest's documented CI layout
+Pest 5 requires PHP 8.4. The package supports PHP 8.2+, so `run-tests` keeps 8.2 and 8.3 (Pest 4) and adds PHP 8.4 (Pest 5), all with `coverage: pcov` so the driver is present. Pest's docs prescribe: the test workflow runs `pest --ci` without TIA flags, and a separate `tia-baseline` workflow on pushes to `main` records the graph with `pest --parallel --tia --coverage --fresh` on PHP 8.4 and uploads it as the `pest-tia-baseline` artifact. Developers run `composer test:tia`, which is `pest --tia --locally --parallel`: TIA locally, skipped on CI. The graph stays in Pest's default location under the home directory, so nothing is committed or ignored. Fetching the CI baseline is opt-in (`--baselined`) and needs an authenticated `gh`; it is documented, not forced.
+
+## D4. PCOV over Xdebug in CI
+PCOV is the lighter driver and setup-php installs it with `coverage: pcov`. TIA only needs line coverage.
+
+## D5. Rector's pending `PublishCommand` cleanup accepted
+`shortcut: null` is the parameter's default; Rector removes it. Accepting it keeps `composer finalize` idempotent on main, which it is not today.
+
+## D6. Guard options come from the authenticatable model, not from config
+spatie resolves a model's guards through `Guard::getNames()`: an explicit `$guard_name` or `guardName()` on the model, else every `auth.guards` entry whose provider is that model. The role form offers exactly that set for the panel's auth provider model, so a role can never be created under a guard the panel's users cannot carry. A `guards` config map provides optional display labels only; it never adds guards.
+
+## D7. Entities carry guards from their panels
+Guard is a property of the panel an entity is registered in, so the catalogue records the set of guards per entity instead of deduplicating panels away. Entities registered in several panels with different guards carry all of them. This is also the hook the future model-based entities will use (explicit guard in config).
+
+## D8. Server-side filtering of submitted permissions
+Today a typed guard creates permissions for every submitted entity. With guards per entity, the mutators keep only keys whose guards include the selected guard. This is a behaviour change for anyone who relied on typing an arbitrary guard; it is the correct one, because a permission under a guard no entity belongs to can never authorise anything.
+
+## D9. Super admin syncs only matching-guard permissions
+`shield:super-admin` and `giveSuperAdminPermission()` currently sync every permission and throw `GuardDoesNotMatch` as soon as one permission has another guard. Filtering by the role's guard fixes a latent crash and is required once custom permissions can declare a guard.
+
+## D10. Policy checks and the default guard, documented not changed
+spatie's `hasPermissionTo()` without an explicit guard uses `auth.defaults.guard` when the model carries it. Apps that authorise API requests against a non-default guard must either set the model's `$guard_name` or pass the guard explicitly. Shield documents this in the README rather than changing policy generation.
+
+## D11. Plan and decisions live in `.github/releases/4.4.0/`
+`docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
