@@ -41,5 +41,8 @@ Laravel 13 supports PHP 8.5 and the package constraint already admits it (`^8.3`
 ## D14. Two behaviours left as they were
 Custom permission labels pass through `Str::headline()` as before, so an explicit label of `Special API Call` renders as `Special Api Call`; changing that would alter existing labels. Filament's Dashboard page stays excluded from the catalogue by default, so `View:Dashboard` is not a grantable permission out of the box. Both surfaced while writing the guard tests and the tests were adjusted, not the code.
 
+## D15. Performance review of Filament 5.11 APIs: nothing further to apply
+Reviewed against the role form after #758: `partiallyRenderAfterStateUpdated()` on every checkbox list and on select-all already confines re-renders to the changed component, and `partiallyRender()` covers the bulk links. `Tab::lazyLoadedBadge()` would defer badge counts to a follow-up request, but the counts are sums over the memoised catalogue and cost nothing measurable. `Schema::lazyLoaded()` and the `Livewire` component's `lazyLoaded()` target embedded Livewire components, not a validated form. The new guard select is deliberately a full `live()` re-render: a guard change must re-evaluate every section's visibility, options and badges at once, and it is a rare interaction. No change made.
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
