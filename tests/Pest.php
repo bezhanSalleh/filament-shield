@@ -27,8 +27,8 @@ uses(TenancyTestCase::class)
 
 // TestCase for everything else
 uses(TestCase::class)->in(
+    'Arch',
     'Feature',
-    'Unit',
     'Plugin',
 );
 

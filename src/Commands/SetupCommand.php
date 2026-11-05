@@ -86,15 +86,15 @@ class SetupCommand extends Command
 
         if (! $this->option('starred') && confirm('Would you like to show some love by starring the repo?', true)) {
             if (PHP_OS_FAMILY === 'Darwin') {
-                exec('open https://github.com/bezhanSalleh/filament-shield');
+                Process::run(['open', 'https://github.com/bezhanSalleh/filament-shield']);
             }
 
             if (PHP_OS_FAMILY === 'Linux') {
-                exec('xdg-open https://github.com/bezhanSalleh/filament-shield');
+                Process::run(['xdg-open', 'https://github.com/bezhanSalleh/filament-shield']);
             }
 
             if (PHP_OS_FAMILY === 'Windows') {
-                exec('start https://github.com/bezhanSalleh/filament-shield');
+                Process::run(['start', 'https://github.com/bezhanSalleh/filament-shield']);
             }
 
             $this->components->info('Thank you!');
