@@ -113,3 +113,22 @@ it('keeps permissions the current panel cannot see when a role is edited', funct
     expect($role->fresh()->name)->toBe('support team')
         ->and($role->fresh()->permissions->pluck('name')->all())->toBe(['ViewAny:Ticket']);
 });
+
+it('selects all only within the selected guard', function () {
+    livewire(CreateRole::class)
+        ->fillForm(['name' => 'everything', 'guard_name' => 'web'])
+        ->fillForm(['select_all' => true])
+        ->assertSchemaStateSet(fn (array $state): bool => in_array('ViewAny:Post', $state[PostResource::class], true) && ($state[TicketResource::class] ?? []) === [])
+        ->fillForm(['guard_name' => 'staff'])
+        ->assertSchemaStateSet(['select_all' => false])
+        ->fillForm(['select_all' => true])
+        ->assertSchemaStateSet(['select_all' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $role = Role::findByName('everything', 'staff');
+
+    expect($role->permissions->pluck('guard_name')->unique()->all())->toBe(['staff'])
+        ->and($role->permissions->pluck('name')->all())->toContain('ViewAny:Ticket', 'ViewAny:Post')
+        ->and($role->permissions->pluck('name')->all())->not->toContain('ViewAny:Role');
+});
