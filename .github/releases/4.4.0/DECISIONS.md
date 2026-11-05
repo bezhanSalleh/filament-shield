@@ -44,5 +44,11 @@ Custom permission labels pass through `Str::headline()` as before, so an explici
 ## D15. Performance review of Filament 5.11 APIs: nothing further to apply
 Reviewed against the role form after #758: `partiallyRenderAfterStateUpdated()` on every checkbox list and on select-all already confines re-renders to the changed component, and `partiallyRender()` covers the bulk links. `Tab::lazyLoadedBadge()` would defer badge counts to a follow-up request, but the counts are sums over the memoised catalogue and cost nothing measurable. `Schema::lazyLoaded()` and the `Livewire` component's `lazyLoaded()` target embedded Livewire components, not a validated form. The new guard select is deliberately a full `live()` re-render: a guard change must re-evaluate every section's visibility, options and badges at once, and it is a rare interaction. No change made.
 
+## D16. Plugin labels resolve lazily (bug found by the workbench)
+Filament registers resource routes while its own provider boots and asks `RoleResource::getParentResource()`, which plugin-essentials answers from `getPluginDefaults()`. Those defaults translated eagerly with `__()`, so whenever Filament's provider booted before Shield's (as it does in the workbench, and in any app whose provider order puts `filament/filament` first) the translator cached an empty `filament-shield` group and every label rendered as its key. The defaults are now closures, which plugin-essentials evaluates on access. A regression test reproduces the ordering with a translator that gains the namespace only after the resource property has been resolved; it fails on the eager version and passes on the lazy one.
+
+## D17. Tests stay independent of the workbench skeleton
+`composer build` writes the skeleton's `.env` (Laravel 13 defaults `CACHE_STORE=database`), which standalone, non-parallel test runs then read. The base test case now pins the cache and session stores to `array` instead of purging the skeleton before every test run as curator does, so `composer serve` can keep running while tests execute.
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
