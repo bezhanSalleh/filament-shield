@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace Workbench\App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Workbench\App\Models\Staff;
 use Workbench\App\Models\User;
 
 class WorkbenchServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Two session guards backed by the same user model, so the role form
-        // can be exercised across guards: `web` for the admin panel and
-        // `staff` for the staff panel.
+        // One model per guard: `web` authenticates User for the admin panel,
+        // `staff` authenticates Staff for the staff panel. The admin panel's
+        // role form still manages both guards.
         config()->set('auth.providers.users.model', User::class);
+        config()->set('auth.providers.staff', [
+            'driver' => 'eloquent',
+            'model' => Staff::class,
+        ]);
         config()->set('auth.guards.staff', [
             'driver' => 'session',
-            'provider' => 'users',
+            'provider' => 'staff',
         ]);
 
         config()->set('filament-shield.auth_provider_model', User::class);

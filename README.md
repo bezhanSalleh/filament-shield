@@ -514,7 +514,7 @@ For finer control use the `buildPermissionKeyUsing` closure; see [Customize perm
 spatie/laravel-permission scopes every role and permission to an auth guard. Shield keeps that model and makes it visible: entities know which guards reach them, and the role form only grants what the selected guard can use.
 
 #### Which guards the role form offers
-The role form replaces the free-text guard with a select. Shield resolves the options the way spatie does for the panel's authenticatable model: an explicit `$guard_name` (or `guardName()`) on the model wins; otherwise every guard in `config/auth.php` whose provider points at that model qualifies. The panel's own guard is the default. A guard the user model cannot carry never appears, so a role can never end up where `assignRole()` would reject it.
+The role form replaces the free-text guard with a select. The form is a management surface, so it offers the guards of every panel Shield manages, not only the guard of the panel you are logged in to: a central panel can grant roles for a staff panel whose users it never authenticates. Shield resolves each panel's guards the way spatie does for that panel's authenticatable model: an explicit `$guard_name` (or `guardName()`) on the model wins; otherwise every guard in `config/auth.php` whose provider points at that model qualifies. The current panel's own guard is the default. A guard no panel's user model can carry never appears, so a role can never end up where `assignRole()` would reject it.
 
 Map guards to friendlier labels in the config; guards without an entry show their name:
 ```php
@@ -535,7 +535,7 @@ Switching the guard on the role form filters everything below it: the resource s
 `shield:generate` creates each permission under every guard of its entity, and each custom permission under its own guard. `shield:super-admin` and the super admin role Shield maintains during generation only receive permissions of their own guard; spatie refuses any other, and earlier versions threw `GuardDoesNotMatch` as soon as a second guard existed.
 
 #### Policy checks and the default guard
-Policies call `$user->can('ViewAny:Post')`, and spatie resolves that check against the user's **default** guard: `auth.defaults.guard` when the model carries it, otherwise the model's first guard. Permissions granted under another guard stay invisible to such checks. Apps that authorize requests on a non-default guard, an API for instance, either declare `$guard_name` on the model that guard serves, or check with the guard spelled out: `$user->hasPermissionTo('Api:SpecialCall', 'api')`. Shield documents this rather than changing how policies are generated.
+Policies call `$user->can('ViewAny:Post')`, and spatie resolves the guard from the authenticatable itself, so with one model per guard, the usual setup, the check lands on that guard's permissions without naming it. Only a model that serves several guards, `web` plus a Sanctum `api` guard for instance, resolves to `auth.defaults.guard`; permissions under its other guards need the guard spelled out: `$user->hasPermissionTo('Api:SpecialCall', 'api')`.
 
 ### Retrieving the Permission Catalogue
 

@@ -7,6 +7,7 @@ use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CataloguePanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\GuardedPanelProvider;
+use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\Admin;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Resources\ArticleResource;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Resources\ReporterResource;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Widgets\RevenueChart;
@@ -113,6 +114,16 @@ describe('guard options follow the authenticatable model', function () {
         config()->set('filament-shield.guards', ['admin' => 'Admin Portal']);
 
         expect(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'Admin Portal']);
+    });
+
+    it('offers the guard of every panel Shield manages, resolved through that panel\'s own model', function () {
+        // The guarded panel authenticates its own model; the catalogue panel's users never carry `admin`.
+        config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'admins']);
+        config()->set('auth.providers.admins', ['driver' => 'eloquent', 'model' => Admin::class]);
+        Filament::setCurrentPanel('catalogue');
+
+        expect(Utils::getGuardsForPanel())->toBe(['web'])
+            ->and(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
     });
 
     it('never offers a guard the user model cannot carry', function () {

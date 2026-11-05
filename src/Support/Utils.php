@@ -41,7 +41,7 @@ class Utils
         $provider = $guard ? config("auth.guards.{$guard}.provider") : null;
         $model = $provider ? config("auth.providers.{$provider}.model") : null;
 
-        return is_string($model) && $model !== '' ? $model : static::getAuthProviderFQCN();
+        return filled($model) ? $model : static::getAuthProviderFQCN();
     }
 
     /**
@@ -57,16 +57,34 @@ class Utils
     }
 
     /**
+     * The guards of every panel Shield manages, each resolved through that
+     * panel's own authenticatable, with the current panel's guards first. The
+     * role form is a management surface: a central panel grants roles for
+     * panels whose users it never authenticates.
+     *
+     * @return array<int, string>
+     */
+    public static function getGuards(): array
+    {
+        return collect([Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()])
+            ->filter()
+            ->flatMap(fn (Panel $panel): array => static::getGuardsForPanel($panel))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Guard select options for the role form, labelled from the optional
      * `filament-shield.guards` map.
      *
      * @return array<string, string>
      */
-    public static function getGuardOptions(?Panel $panel = null): array
+    public static function getGuardOptions(): array
     {
         $labels = (array) config('filament-shield.guards', []);
 
-        return collect(static::getGuardsForPanel($panel))
+        return collect(static::getGuards())
             ->mapWithKeys(fn (string $guard): array => [$guard => (string) ($labels[$guard] ?? $guard)])
             ->toArray();
     }

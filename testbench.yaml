@@ -13,6 +13,11 @@ seeders:
 
 env:
   - AUTH_MODEL='Workbench\App\Models\User'
+  # The build runs before the skeleton has an .env; without these it
+  # migrates the in-memory `testing` connection, where spatie's permission
+  # migration then flushes a database cache store that has no table.
+  - DB_CONNECTION=sqlite
+  - CACHE_STORE=array
 
 workbench:
   start: '/admin'

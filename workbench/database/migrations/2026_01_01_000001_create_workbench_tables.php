@@ -22,6 +22,15 @@ return new class extends Migration
             });
         }
 
+        Schema::create('staff', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
         Schema::create('posts', function (Blueprint $table): void {
             $table->id();
             $table->string('title');
@@ -39,5 +48,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('tickets');
         Schema::dropIfExists('posts');
+        Schema::dropIfExists('staff');
     }
 };
