@@ -115,7 +115,6 @@ class PublishCommand extends Command
 
             new InputOption(
                 name: 'panel',
-                shortcut: null,
                 mode: InputOption::VALUE_REQUIRED,
                 description: 'The panel to publish the resource in',
             ),

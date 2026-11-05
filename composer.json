@@ -36,18 +36,16 @@
         "laravel/pint": "^1.26",
         "nunomaduro/collision": "^8.8",
         "orchestra/testbench": "^9.0|^10.0|^11.0",
-        "pestphp/pest": "^3.8|^4.0",
-        "pestphp/pest-plugin-laravel": "^3.2|^4.0",
-        "pestphp/pest-plugin-livewire": "^3.0|^4.0",
-        "pestphp/pest-plugin-type-coverage": "^3.6|^4.0",
+        "pestphp/pest": "^3.8|^4.0|^5.0",
+        "pestphp/pest-plugin-laravel": "^3.2|^4.0|^5.0",
+        "pestphp/pest-plugin-livewire": "^3.0|^4.0|^5.0",
+        "pestphp/pest-plugin-type-coverage": "^3.6|^4.0|^5.0",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
-        "phpunit/phpunit": "^11.0|^12.0",
-        "rector/jack": "^0.4.0",
-        "rector/rector": "^2.2",
-        "spatie/laravel-ray": "^1.43"
+        "phpunit/phpunit": "^11.0|^12.0|^13.0",
+        "rector/rector": "^2.2"
     },
     "autoload": {
         "psr-4": {
@@ -73,7 +71,9 @@
             "@analyse",
             "@test",
             "@type"
-        ]
+        ],
+        "test:coverage": "pest --coverage --parallel",
+        "test:tia": "pest --tia"
     },
     "config": {
         "sort-packages": true,

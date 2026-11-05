@@ -16,3 +16,4 @@ node_modules
 .vscode
 .playground
 Roadmap.md
+.claude/
