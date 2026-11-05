@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Console\Command;
 
 arch()->preset()->php();
 
@@ -17,7 +18,7 @@ arch('source does not read the environment directly')
 arch('commands extend the console command')
     ->expect('BezhanSalleh\FilamentShield\Commands')
     ->classes()
-    ->toExtend(Illuminate\Console\Command::class);
+    ->toExtend(Command::class);
 
 arch('traits and concerns stay traits')
     ->expect(['BezhanSalleh\FilamentShield\Traits', 'BezhanSalleh\FilamentShield\Concerns'])

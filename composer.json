@@ -73,7 +73,7 @@
             "@type"
         ],
         "test:coverage": "pest --coverage --parallel",
-        "test:tia": "pest --tia"
+        "test:tia": "pest --tia --locally --parallel"
     },
     "config": {
         "sort-packages": true,
