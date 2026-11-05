@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
+use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CataloguePanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\GuardedPanelProvider;
@@ -120,6 +121,32 @@ describe('guard options follow the authenticatable model', function () {
         Filament::setCurrentPanel('catalogue');
 
         expect(Utils::getGuardOptions())->not->toHaveKey('api');
+    });
+});
+
+describe('the role form only offers guards that can grant something', function () {
+    it('hides a guard with no reachable entity under panel scoped discovery', function () {
+        Filament::setCurrentPanel('catalogue');
+
+        expect(Utils::getGuardOptions())->toHaveKey('admin')
+            ->and(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web']);
+    });
+
+    it('offers a guard once discovery across panels makes entities reachable under it', function () {
+        config()->set('filament-shield.discovery.discover_all_resources', true);
+        Filament::setCurrentPanel('catalogue');
+
+        expect(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
+    });
+
+    it('offers a guard that only custom permissions use', function () {
+        config()->set('auth.guards.api', ['driver' => 'session', 'provider' => 'users']);
+        config()->set('filament-shield.custom_permissions', [
+            'Api:SpecialCall' => ['label' => 'Special call', 'guard' => 'api'],
+        ]);
+        Filament::setCurrentPanel('catalogue');
+
+        expect(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web', 'api' => 'api']);
     });
 });
 

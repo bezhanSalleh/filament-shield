@@ -91,3 +91,25 @@ it('allows the same role name under another guard but not under the same one', f
         ->call('create')
         ->assertHasFormErrors(['name']);
 });
+
+it('keeps permissions the current panel cannot see when a role is edited', function () {
+    // Panel-scoped discovery: the admin panel's catalogue holds no staff entity.
+    config()->set('filament-shield.discovery', [
+        'discover_all_resources' => false,
+        'discover_all_widgets' => false,
+        'discover_all_pages' => false,
+    ]);
+
+    Permission::create(['name' => 'ViewAny:Ticket', 'guard_name' => 'staff']);
+    $role = Role::create(['name' => 'support', 'guard_name' => 'staff']);
+    $role->givePermissionTo('ViewAny:Ticket');
+
+    livewire(EditRole::class, ['record' => $role->getKey()])
+        ->assertSchemaStateSet(['select_all' => false])
+        ->fillForm(['name' => 'support team'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($role->fresh()->name)->toBe('support team')
+        ->and($role->fresh()->permissions->pluck('name')->all())->toBe(['ViewAny:Ticket']);
+});

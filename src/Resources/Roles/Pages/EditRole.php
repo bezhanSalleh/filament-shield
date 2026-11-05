@@ -12,6 +12,7 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Override;
+use Spatie\Permission\Contracts\Permission as PermissionContract;
 
 class EditRole extends EditRecord
 {
@@ -46,15 +47,25 @@ class EditRole extends EditRecord
 
     protected function afterSave(): void
     {
+        $guard = (string) ($this->data['guard_name'] ?? Utils::getFilamentAuthGuard());
+
         $permissionModels = collect();
-        $this->permissions->each(function (string $permission) use ($permissionModels): void {
+        $this->permissions->each(function (string $permission) use ($permissionModels, $guard): void {
             $permissionModels->push(Utils::getPermissionModel()::firstOrCreate([
                 'name' => $permission,
-                'guard_name' => $this->data['guard_name'],
+                'guard_name' => $guard,
             ]));
         });
 
+        // Permissions this panel cannot grant (entities outside its catalogue)
+        // were never on the form; keep them instead of silently dropping them.
+        $grantable = FilamentShield::getEntitiesPermissionsFor($guard);
+
+        /** @phpstan-ignore-next-line */
+        $outOfReach = $this->record->permissions
+            ->filter(fn (PermissionContract $permission): bool => $permission->guard_name === $guard && ! in_array($permission->name, $grantable, true));
+
         // @phpstan-ignore-next-line
-        $this->record->syncPermissions($permissionModels);
+        $this->record->syncPermissions($permissionModels->merge($outOfReach));
     }
 }

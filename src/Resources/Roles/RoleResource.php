@@ -71,7 +71,7 @@ class RoleResource extends Resource
                                 Select::make('guard_name')
                                     ->label(__('filament-shield::filament-shield.field.guard_name'))
                                     ->options(function (?Model $record): array {
-                                        $options = Utils::getGuardOptions();
+                                        $options = static::getGrantableGuardOptions();
                                         $current = $record?->getAttribute('guard_name');
 
                                         return filled($current) && ! array_key_exists($current, $options)

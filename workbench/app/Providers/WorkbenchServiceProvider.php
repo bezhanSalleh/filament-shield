@@ -21,10 +21,14 @@ class WorkbenchServiceProvider extends ServiceProvider
         ]);
 
         config()->set('filament-shield.auth_provider_model', User::class);
+        // SHIELD_DISCOVER_ALL=0 serves the workbench in Shield's default,
+        // panel-scoped discovery mode.
+        $discoverAll = filter_var(env('SHIELD_DISCOVER_ALL', true), FILTER_VALIDATE_BOOL);
+
         config()->set('filament-shield.discovery', [
-            'discover_all_resources' => true,
-            'discover_all_widgets' => true,
-            'discover_all_pages' => true,
+            'discover_all_resources' => $discoverAll,
+            'discover_all_widgets' => $discoverAll,
+            'discover_all_pages' => $discoverAll,
         ]);
         config()->set('filament-shield.guards', [
             'web' => 'Admin Panel',

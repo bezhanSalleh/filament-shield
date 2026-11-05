@@ -65,6 +65,25 @@ trait HasShieldFormComponents
         return blank($guard) || in_array($guard, $entity['guards'] ?? [], true);
     }
 
+    /**
+     * Guards the role form offers: those the panel's user model can carry and
+     * that at least one catalogue permission is reachable under, so a role is
+     * never created on a guard it cannot be granted anything for. The panel's
+     * own guard is always offered.
+     *
+     * @return array<string, string>
+     */
+    public static function getGrantableGuardOptions(): array
+    {
+        $panelGuard = Utils::getFilamentAuthGuard();
+
+        return array_filter(
+            Utils::getGuardOptions(),
+            fn (string $guard): bool => $guard === $panelGuard || FilamentShield::getEntitiesPermissionsFor($guard) !== [],
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
     public static function getResourceTabBadgeCount(?string $guard = null): ?int
     {
         return collect(FilamentShield::entitiesForGuard(FilamentShield::getResources(), $guard))
@@ -136,7 +155,7 @@ trait HasShieldFormComponents
             ? static::getTabFormComponentForSimpleResourcePermissionsView()
             : Tab::make('resources')
                 ->label(__('filament-shield::filament-shield.resources'))
-                ->visible(fn (): bool => Utils::isResourceTabEnabled())
+                ->visible(fn (Get $get): bool => Utils::isResourceTabEnabled() && static::getResourceTabBadgeCount($get('guard_name')) > 0)
                 ->badge(fn (Get $get): ?int => static::getResourceTabBadgeCount($get('guard_name')))
                 ->schema([
                     Grid::make()
@@ -299,11 +318,8 @@ trait HasShieldFormComponents
                 return $counts;
             }, collect())
             ->values();
-        if ($entitiesStates->containsStrict(false)) {
-            $set('select_all', false);
-        } else {
-            $set('select_all', true);
-        }
+
+        $set('select_all', $entitiesStates->isNotEmpty() && ! $entitiesStates->containsStrict(false));
     }
 
     public static function toggleEntitiesViaSelectAll(Livewire $livewire, Set $set, bool $state): void
