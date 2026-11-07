@@ -6,6 +6,7 @@ namespace BezhanSalleh\FilamentShield\Support;
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Exceptions\NoDefaultPanelSetException;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
@@ -31,9 +32,19 @@ class Utils
         return ShieldConfig::init();
     }
 
+    /**
+     * The current panel's auth guard, or the auth default outside of any
+     * panel (a queued job, a seeder), never an empty string.
+     */
     public static function getFilamentAuthGuard(): string
     {
-        return Filament::getCurrentOrDefaultPanel()?->getAuthGuard() ?? '';
+        try {
+            $guard = Filament::getCurrentOrDefaultPanel()?->getAuthGuard();
+        } catch (NoDefaultPanelSetException) {
+            $guard = null;
+        }
+
+        return filled($guard) ? $guard : (string) config('auth.defaults.guard', 'web');
     }
 
     /**
