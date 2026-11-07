@@ -6,7 +6,6 @@ namespace BezhanSalleh\FilamentShield\Support;
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
-use Filament\Exceptions\NoDefaultPanelSetException;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
@@ -38,11 +37,7 @@ class Utils
      */
     public static function getFilamentAuthGuard(): string
     {
-        try {
-            $guard = Filament::getCurrentOrDefaultPanel()?->getAuthGuard();
-        } catch (NoDefaultPanelSetException) {
-            $guard = null;
-        }
+        $guard = static::currentPanel()?->getAuthGuard();
 
         return filled($guard) ? $guard : (string) config('auth.defaults.guard', 'web');
     }
@@ -66,7 +61,7 @@ class Utils
      */
     public static function isCentralApp(?Panel $panel = null): bool
     {
-        $panel ??= Filament::getCurrentOrDefaultPanel();
+        $panel ??= static::currentPanel();
 
         if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
             return false;
@@ -87,10 +82,10 @@ class Utils
      */
     public static function getGuardsForPanel(?Panel $panel = null): array
     {
-        $panel ??= Filament::getCurrentOrDefaultPanel();
+        $panel ??= static::currentPanel();
 
         if (! $panel instanceof Panel) {
-            return [];
+            return [static::getFilamentAuthGuard()];
         }
 
         $guards = collect([$panel->getAuthGuard()])
@@ -120,7 +115,7 @@ class Utils
      */
     public static function getPluginGuardLabels(?Panel $panel = null): array
     {
-        $panel ??= Filament::getCurrentOrDefaultPanel();
+        $panel ??= static::currentPanel();
 
         if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
             return [];
@@ -141,12 +136,13 @@ class Utils
     public static function getGuards(): array
     {
         $panels = static::isCentralApp()
-            ? [Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()]
-            : [Filament::getCurrentOrDefaultPanel()];
+            ? [static::currentPanel(), ...Filament::getPanels()]
+            : [static::currentPanel()];
 
         return collect($panels)
             ->filter()
-            ->flatMap(fn (Panel $panel): array => static::getGuardsForPanel($panel))
+            ->whenEmpty(fn (Collection $panels): Collection => collect([null]))
+            ->flatMap(fn (?Panel $panel): array => static::getGuardsForPanel($panel))
             ->unique()
             ->values()
             ->all();
@@ -161,8 +157,8 @@ class Utils
     public static function getGuardOptions(): array
     {
         $panels = static::isCentralApp()
-            ? [Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()]
-            : [Filament::getCurrentOrDefaultPanel()];
+            ? [static::currentPanel(), ...Filament::getPanels()]
+            : [static::currentPanel()];
 
         // A label from the plugin that manages the guard wins over the config map.
         $labels = collect($panels)
@@ -571,6 +567,16 @@ class Utils
             ->snake()
             ->replace('__', '_')
             ->toString();
+    }
+
+    /**
+     * The current panel, or the default one, or null when neither exists
+     * instead of Filament's exception.
+     */
+    protected static function currentPanel(): ?Panel
+    {
+        return Filament::getCurrentPanel()
+            ?? collect(Filament::getPanels())->first(fn (Panel $panel): bool => $panel->isDefault());
     }
 
     /**

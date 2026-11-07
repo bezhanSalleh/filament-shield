@@ -7,6 +7,7 @@ namespace BezhanSalleh\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Closure;
 use Filament\Pages\BasePage as Page;
+use Filament\Panel;
 use Filament\Resources\Resource;
 use Filament\Support\Concerns\EvaluatesClosures;
 use Filament\Widgets\Widget;
@@ -56,6 +57,34 @@ class FilamentShield
         $this->enforcePoliciesExcept = $except;
 
         return $this;
+    }
+
+    /**
+     * The guards the current panel manages roles for.
+     *
+     * @return array<int, string>
+     */
+    public function getGuards(): array
+    {
+        return Utils::getGuards();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getGuardOptions(): array
+    {
+        return Utils::getGuardOptions();
+    }
+
+    public function isCentralApp(?Panel $panel = null): bool
+    {
+        return Utils::isCentralApp($panel);
+    }
+
+    public function supportsGlobalRoles(): bool
+    {
+        return Utils::supportsGlobalRoles();
     }
 
     public function registerEnforcedPolicies(): void
