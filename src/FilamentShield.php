@@ -64,8 +64,13 @@ class FilamentShield
             return;
         }
 
-        collect($this->getResources())
-            ->pluck('modelFqcn')
+        // Runs on every panel request: read the models off the discovered
+        // resources instead of building the whole permission catalogue.
+        $excluded = (array) config('filament-shield.resources.exclude', []);
+
+        $this->discoverResources()
+            ->reject(fn (string $resource): bool => in_array($resource, $excluded, true))
+            ->map(fn (string $resource): string => $resource::getModel())
             ->unique()
             ->reject(fn (string $model): bool => in_array($model, $this->enforcePoliciesExcept ?? [], true))
             ->reject(fn (string $model): bool => array_key_exists($model, Gate::policies()))
