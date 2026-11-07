@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace BezhanSalleh\FilamentShield\Concerns\Plugin;
 
+use Closure;
+
 trait HasSimpleResourcePermissionView
 {
-    protected bool $isSimple = false;
+    protected bool | Closure $isSimple = false;
 
-    public function simpleResourcePermissionView(bool $condition = true): static
+    public function simpleResourcePermissionView(bool | Closure $condition = true): static
     {
         $this->isSimple = $condition;
 
@@ -17,6 +19,6 @@ trait HasSimpleResourcePermissionView
 
     public function hasSimpleResourcePermissionView(): bool
     {
-        return $this->isSimple;
+        return (bool) $this->evaluate($this->isSimple);
     }
 }
