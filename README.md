@@ -86,10 +86,12 @@ Shield adds access management to your Filament panels. It discovers your resourc
     - [Formatting](#formatting)
     - [Externally Managed Permissions](#externally-managed-permissions)
   - [Guards](#guards)
-    - [Which guards the role form offers](#which-guards-the-role-form-offers)
+    - [One panel, one guard](#one-panel-one-guard)
+    - [Several guards on one model](#several-guards-on-one-model)
+    - [Multiple panels](#multiple-panels)
     - [Which entities each guard sees](#which-entities-each-guard-sees)
     - [Generation and the super admin](#generation-and-the-super-admin)
-    - [Policy checks and the default guard](#policy-checks-and-the-default-guard)
+    - [Policy checks follow the request guard](#policy-checks-follow-the-request-guard)
   - [Retrieving the Permission Catalogue](#retrieving-the-permission-catalogue)
   - [Users (Assigning Roles to Users)](#users-assigning-roles-to-users)
   - [Shield Plugin & Resource](#shield-plugin--resource)
@@ -98,6 +100,7 @@ Shield adds access management to your Filament panels. It discovers your resourc
     - [Global Search](#global-search)
     - [Parent Resource](#parent-resource)
     - [Tenancy](#tenancy)
+    - [Global roles across teams](#global-roles-across-teams)
     - [Layout Customization](#layout-customization)
   - [Commands](#commands)
     - [Prohibited Commands](#prohibited-commands)
@@ -511,12 +514,23 @@ Shield then stores custom permission keys exactly as defined. Resource, page and
 For finer control use the `buildPermissionKeyUsing` closure; see [Customize permission key composition](#customize-permission-key-composition).
 
 ### Guards
-spatie/laravel-permission scopes every role and permission to an auth guard. Shield keeps that model and makes it visible: entities know which guards reach them, and the role form only grants what the selected guard can use.
+spatie/laravel-permission scopes every role and permission to an auth guard, and Laravel resolves the guard of a request from its authentication. Shield keeps both facts apart: a panel authenticates through one guard, and Shield decides which guards that panel **manages** roles for. The defaults cover the usual setups; two switches cover the rest.
 
-#### Which guards the role form offers
-The role form replaces the free-text guard with a select. The form is a management surface, so it offers the guards of every panel Shield manages, not only the guard of the panel you are logged in to: a central panel can grant roles for a staff panel whose users it never authenticates. Shield resolves each panel's guards the way spatie does for that panel's authenticatable model: an explicit `$guard_name` (or `guardName()`) on the model wins; otherwise every guard in `config/auth.php` whose provider points at that model qualifies. The current panel's own guard is the default. A guard no panel's user model can carry never appears, so a role can never end up where `assignRole()` would reject it.
+#### One panel, one guard
+By default a panel manages its own auth guard and nothing else. Every entity it sees carries that guard, the role form's guard select has one option, and `shield:generate --panel` creates the panel's permissions under it. With `discover_all_*` on, entities from other panels join the catalogue under the **current** panel's guard, which is what the flags have always done and what a setup with the same users across several panels wants.
 
-Map guards to friendlier labels in the config; guards without an entry show their name:
+#### Several guards on one model
+Users of one panel may also hold a second guard on the same model, an `api` guard for an API console for instance. Declare the guards the panel manages on the plugin, with optional labels:
+```php
+FilamentShieldPlugin::make()
+    ->guards([
+        'web' => 'Admin Panel',
+        'api' => 'API console',
+    ]);
+```
+The panel's own guard is always managed and listed first. Each managed guard must be carried by the panel's authenticatable model, meaning an `auth.guards` entry whose provider points at that model, or a `$guard_name` the model declares; Shield refuses any other with an exception, since spatie would reject every assignment under it. Every entity of the panel then exists under each managed guard, the role form offers them, and a user may hold a `web` role and an `api` role side by side.
+
+Map guards to labels in the config as well; a plugin label wins over the config, and guards without either show their name:
 ```php
 'guards' => [
     'web' => 'Web Application',
@@ -524,18 +538,35 @@ Map guards to friendlier labels in the config; guards without an entry show thei
 ],
 ```
 
+#### Multiple panels
+With several panels on different guards, each panel with Shield installed manages its own guard. Roles created from a panel can only reach that panel's entities, and editing a role from a panel that cannot see some of its permissions leaves those untouched.
+
+To manage every panel's roles from one place, mark that panel as the **central app**:
+```php
+FilamentShieldPlugin::make()
+    ->centralApp();
+```
+The central app's catalogue spans all panels without the discovery flags, each entity carries the guards of the panels that register it, and the guard select lists every panel's guard, resolved through each panel's own authenticatable, the central panel's own first. A back office on an `admin` guard with its own model can therefore grant roles for an app panel on `web` whose users it never authenticates. `shield:generate --panel <central>` creates every panel's permissions under their guards. The same switch drives the team select for [tenancy](#tenancy).
+
+For a guard mapping that follows neither panels nor the plugin declaration, override the resolver in a service provider's `boot()` method:
+```php
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
+
+FilamentShield::resolveEntityGuardsUsing(
+    fn (string $entityType, string $entity, array $guards): array => $entity === OrderResource::class ? [...$guards, 'api'] : $guards
+);
+```
+
 #### Which entities each guard sees
-A guard belongs to a panel, so Shield records, for every resource, page and widget, the guards of the panels that register it. With [entity discovery](#retrieving-the-permission-catalogue) across all panels, an entity registered in two panels on different guards carries both; one registered in a single panel carries that panel's guard. Custom permissions carry the panel guard unless the array form names another.
+The select only lists guards that at least one catalogue permission is reachable under, plus the panel's own guard, so a role never lands on a guard it cannot be granted anything for. Custom permissions carry the panel guard unless the array form names another.
 
-The select only lists guards that at least one catalogue permission is reachable under, plus the panel's own guard, so a role never lands on a guard it cannot be granted anything for. With panel-scoped discovery (the default) that usually means the panel's guard alone; enable discovery across panels to grant another panel's entities from here.
-
-Switching the guard on the role form filters everything below it: the resource sections, the page, widget and custom permission options, the tab counts and the select-all toggle. On save, Shield keeps only the permissions whose entities are reachable under the chosen guard, so a stray key from another guard never gets stored. Permissions a role already holds for entities outside the current panel's catalogue stay untouched when you edit it from here. Role names stay unique per guard, and per team when tenancy is on.
+Switching the guard on the role form filters everything below it: the resource sections, the page, widget and custom permission options, the tab counts and the select-all toggle. On save, Shield keeps only the permissions whose entities are reachable under the chosen guard, so a stray key from another guard never gets stored. Permissions a role already holds for entities outside the current catalogue stay untouched when you edit it. Role names stay unique per guard, and per team when tenancy is on.
 
 #### Generation and the super admin
-`shield:generate` creates each permission under every guard of its entity, and each custom permission under its own guard. `shield:super-admin` and the super admin role Shield maintains during generation only receive permissions of their own guard; spatie refuses any other, and earlier versions threw `GuardDoesNotMatch` as soon as a second guard existed.
+`shield:generate` creates each permission under every guard of its entity, and each custom permission under its own guard. Generation keeps one super admin role per managed guard, and `shield:super-admin` assigns the one of the chosen panel's guard; each only receives permissions of its own guard, since spatie refuses any other.
 
-#### Policy checks and the default guard
-Policies call `$user->can('ViewAny:Post')`, and spatie resolves the guard from the authenticatable itself, so with one model per guard, the usual setup, the check lands on that guard's permissions without naming it. Only a model that serves several guards, `web` plus a Sanctum `api` guard for instance, resolves to `auth.defaults.guard`; permissions under its other guards need the guard spelled out: `$user->hasPermissionTo('Api:SpecialCall', 'api')`.
+#### Policy checks follow the request guard
+Policies call `$user->can('ViewAny:Post')` without naming a guard. spatie resolves the guard from the model, preferring `auth.defaults.guard` when the model carries it, and Laravel's and Filament's authenticate middleware set that default to the guard that authenticated the request. Inside the panel the check reads the `web` rows, on an `auth:api` route the same user's `api` rows, with no `$guard_name` on the model. Outside an authenticated request, in a queued job or a console command, the configured default applies; name the guard there, `$user->hasPermissionTo('Api:Export', 'api')`, or declare `$guard_name` on the model. Sanctum's guard registers without a provider, so token requests resolve to `web`.
 
 ### Retrieving the Permission Catalogue
 
@@ -674,6 +705,49 @@ FilamentShieldPlugin::make()
     ->tenantRelationshipName('organization')    // string|Closure|null
     ->tenantOwnershipRelationshipName('owner'); // string|Closure|null
 ```
+
+#### Global roles across teams
+spatie scopes **assignments** to a team: `model_has_roles` and `model_has_permissions` carry the team key, it is `NOT NULL` and part of the primary key, and `assignRole()` writes the current team into it. A role with no team is global and can be assigned in any team, but it is still assigned per team. A super admin who spans every team, and a [central app](#multiple-panels) that has no team of its own, need assignments with **no** team.
+
+Allow that with a migration of your own. It makes the pivot team keys nullable and replaces the primary keys they were part of with unique indexes, and it leaves existing rows as they are:
+```php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        $teamKey = config('permission.column_names.team_foreign_key');
+        $tables = config('permission.table_names');
+
+        Schema::table($tables['model_has_roles'], function (Blueprint $table) use ($teamKey): void {
+            $table->dropPrimary('model_has_roles_role_model_type_primary');
+            $table->unsignedBigInteger($teamKey)->nullable()->change();
+            $table->unique([$teamKey, config('permission.column_names.role_pivot_key') ?? 'role_id', config('permission.column_names.model_morph_key'), 'model_type'], 'model_has_roles_team_role_model_unique');
+        });
+
+        Schema::table($tables['model_has_permissions'], function (Blueprint $table) use ($teamKey): void {
+            $table->dropPrimary('model_has_permissions_permission_model_type_primary');
+            $table->unsignedBigInteger($teamKey)->nullable()->change();
+            $table->unique([$teamKey, config('permission.column_names.permission_pivot_key') ?? 'permission_id', config('permission.column_names.model_morph_key'), 'model_type'], 'model_has_permissions_team_permission_model_unique');
+        });
+    }
+};
+```
+Two things to know: SQLite cannot change a primary key in place, so Laravel rebuilds the table there; and unique indexes treat nulls as distinct on every engine, so the index alone does not stop a duplicate null-team row, which spatie's `assignRole()` prevents by diffing against the current roles first.
+
+Then replace `HasRoles` with Shield's `HasGlobalRoles` on the user model. It widens `roles()` and `permissions()` so that an assignment with no team counts in every team next to the current team's own, and it keeps removing, revoking and syncing scoped to the current team, so a global assignment can only be taken away from the global context and work inside one team never touches another:
+```php
+use BezhanSalleh\FilamentShield\Traits\HasGlobalRoles;
+
+class User extends Authenticatable
+{
+    use HasGlobalRoles;
+}
+```
+`shield:super-admin` then works without `--tenant` and assigns the super admin globally. While the column is still `NOT NULL` it stops and points here instead of failing inside spatie. The central app's role form offers "global" as a team; a tenant panel never does. Apps that keep the stock migration assign the super admin per team instead, when a team is created.
 
 #### Layout Customization
 1. Set the `columns()` and `columnSpan()` of the `Grid`, `Section` and `CheckboxList` components without publishing the resource:

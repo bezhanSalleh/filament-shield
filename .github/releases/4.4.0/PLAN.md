@@ -41,7 +41,7 @@ Branch `release/4.4.0`, cut from `main` at a2fdd55f. Local only until review.
 Red-to-green, each test named for the regression it catches.
 
 1. Catalogue: entities record `guards` (set) from the panels that register them; cross-panel discovery keeps the panel. Custom permissions accept `key => label` or `key => ['label' => ..., 'guard' => ...]`.
-2. Role form: guard select, options = guards whose provider model is the panel's authenticatable model (`Guard::getNames($model)`), friendly labels from the `guards` config map when present, default = panel guard. Entity tabs, counts, select-all and bulk links filter by the selected guard.
+2. Role form: guard select, options = the guards the panel manages (its own guard, plus `guards()` on the plugin, plus every panel's guards on the central app), labels from the plugin then the `guards` config, default = panel guard. Entity tabs, counts, select-all and bulk links filter by the selected guard. See `GUARDS-REVIEW.md` for the modes and D20 to D23 for the decisions.
 3. Write path: `CreateRole`/`EditRole` keep only entity keys whose guards include the selected guard before syncing. Uniqueness: (name, guard) and (name, guard, team) under tenancy.
 4. Generation: `Utils::createPermission(string $name, ?string $guard = null)`; generator passes each entity's guards. `shield:generate --panel` keeps selecting the catalogue.
 5. Super admin: `SuperAdminCommand` and `Utils::giveSuperAdminPermission()` sync only permissions whose guard matches the role.
