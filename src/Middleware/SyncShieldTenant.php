@@ -23,9 +23,12 @@ class SyncShieldTenant
 
             setPermissionsTeamId($tenant->getKey());
 
-            if (auth()->hasUser()) {
-                auth()
-                    ->user()
+            // The panel's guard, not the default one: roles loaded before the
+            // team was set must be reset on the user this panel authenticated.
+            $guard = Filament::auth();
+
+            if ($guard->hasUser()) {
+                $guard->user()
                     ->unsetRelation('roles')
                     ->unsetRelation('permissions');
             }

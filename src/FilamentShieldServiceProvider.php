@@ -54,7 +54,9 @@ class FilamentShieldServiceProvider extends PackageServiceProvider
 
         if (Utils::isSuperAdminDefinedViaGate()) {
             // Read the config directly: this runs on every Gate check.
-            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(fn (object $user, string $ability): ?bool => match (config('filament-shield.super_admin.intercept_gate')) {
+            // No opinion for a user model without roles, e.g. another guard's
+            // model, instead of an undefined method error on every check.
+            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(fn (object $user, string $ability): ?bool => ! method_exists($user, 'hasRole') ? null : match (config('filament-shield.super_admin.intercept_gate')) {
                 'before' => $user->hasRole(config('filament-shield.super_admin.name')) ? true : null,
                 'after' => $user->hasRole(config('filament-shield.super_admin.name')),
                 default => false
