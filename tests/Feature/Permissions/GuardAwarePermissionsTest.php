@@ -6,6 +6,7 @@ use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CataloguePanelProvider;
+use BezhanSalleh\FilamentShield\Tests\Fixtures\CentralPanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\GuardedPanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\Admin;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Resources\ArticleResource;
@@ -22,6 +23,7 @@ beforeEach(function () {
     config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
 
     $this->app->register(CataloguePanelProvider::class);
+    $this->app->register(CentralPanelProvider::class);
     $this->app->register(GuardedPanelProvider::class);
     $this->app->forgetInstance(PanelRegistry::class);
 
@@ -31,13 +33,42 @@ beforeEach(function () {
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 });
 
-describe('entity guards come from the panels that register the entity', function () {
-    it('records every guard an entity is reachable under when discovering across panels', function () {
+describe('a panel manages its own guard', function () {
+    it('limits entities to the current panel guard when discovery is panel scoped', function () {
+        Filament::setCurrentPanel('guarded');
+
+        $resources = FilamentShield::getResources();
+
+        expect($resources)->toHaveKey(ReporterResource::class)
+            ->and($resources[ArticleResource::class]['guards'])->toBe(['admin']);
+    });
+
+    it('keeps every discovered entity under the current panel guard when discovery spans panels', function () {
         config()->set('filament-shield.discovery.discover_all_resources', true);
-        config()->set('filament-shield.discovery.discover_all_pages', true);
-        config()->set('filament-shield.discovery.discover_all_widgets', true);
         Filament::setCurrentPanel('catalogue');
 
+        $resources = FilamentShield::getResources();
+
+        expect($resources[ArticleResource::class]['guards'])->toBe(['web'])
+            ->and($resources[ReporterResource::class]['guards'])->toBe(['web']);
+    });
+
+    it('offers only the panel guard on the role form', function () {
+        Filament::setCurrentPanel('catalogue');
+
+        expect(Utils::getGuards())->toBe(['web'])
+            ->and(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web']);
+    });
+});
+
+describe('the central app manages every panel', function () {
+    beforeEach(fn () => Filament::setCurrentPanel('central'));
+
+    it('spans all panels without the discovery flags', function () {
+        expect(FilamentShield::getResources())->toHaveKey(ReporterResource::class);
+    });
+
+    it('records the guards of every panel that registers an entity', function () {
         $resources = FilamentShield::getResources();
         $pages = FilamentShield::getPages();
         $widgets = FilamentShield::getWidgets();
@@ -48,13 +79,25 @@ describe('entity guards come from the panels that register the entity', function
             ->and($widgets[RevenueChart::class]['guards'])->toBe(['web']);
     });
 
-    it('limits entities to the current panel guard when discovery is panel scoped', function () {
-        Filament::setCurrentPanel('guarded');
+    it('offers the guard of every panel, its own first, resolved from the panels and not from its users', function () {
+        // The guarded panel authenticates its own model; the central panel's users never carry `admin`.
+        config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'admins']);
+        config()->set('auth.providers.admins', ['driver' => 'eloquent', 'model' => Admin::class]);
 
-        $resources = FilamentShield::getResources();
+        expect(Utils::getGuards())->toBe(['web', 'admin'])
+            ->and(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
 
-        expect($resources)->toHaveKey(ReporterResource::class)
-            ->and($resources[ArticleResource::class]['guards'])->toBe(['admin']);
+        config()->set('filament-shield.guards', ['admin' => 'Admin Portal']);
+
+        expect(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'Admin Portal']);
+    });
+
+    it('only offers guards that can grant something', function () {
+        config()->set('filament-shield.custom_permissions', [
+            'Api:SpecialCall' => ['label' => 'Special call', 'guard' => 'api'],
+        ]);
+
+        expect(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
     });
 });
 
@@ -84,12 +127,10 @@ describe('custom permissions can declare a guard', function () {
 
 describe('the catalogue can be narrowed to a guard', function () {
     beforeEach(function () {
-        config()->set('filament-shield.discovery.discover_all_resources', true);
-        config()->set('filament-shield.discovery.discover_all_widgets', true);
         config()->set('filament-shield.custom_permissions', [
             'Api:SpecialCall' => ['label' => 'Special API Call', 'guard' => 'api'],
         ]);
-        Filament::setCurrentPanel('catalogue');
+        Filament::setCurrentPanel('central');
     });
 
     it('returns only permissions whose entities carry the guard', function () {
@@ -105,67 +146,10 @@ describe('the catalogue can be narrowed to a guard', function () {
     });
 });
 
-describe('guard options follow the authenticatable model', function () {
-    it('offers the guards whose provider is the panel user model, labelled from config when given', function () {
-        Filament::setCurrentPanel('catalogue');
-
-        expect(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
-
-        config()->set('filament-shield.guards', ['admin' => 'Admin Portal']);
-
-        expect(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'Admin Portal']);
-    });
-
-    it('offers the guard of every panel Shield manages, resolved through that panel\'s own model', function () {
-        // The guarded panel authenticates its own model; the catalogue panel's users never carry `admin`.
-        config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'admins']);
-        config()->set('auth.providers.admins', ['driver' => 'eloquent', 'model' => Admin::class]);
-        Filament::setCurrentPanel('catalogue');
-
-        expect(Utils::getGuardsForPanel())->toBe(['web'])
-            ->and(Utils::getGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
-    });
-
-    it('never offers a guard the user model cannot carry', function () {
-        config()->set('auth.guards.api', ['driver' => 'token', 'provider' => 'machines']);
-        config()->set('auth.providers.machines', ['driver' => 'eloquent', 'model' => Role::class]);
-        Filament::setCurrentPanel('catalogue');
-
-        expect(Utils::getGuardOptions())->not->toHaveKey('api');
-    });
-});
-
-describe('the role form only offers guards that can grant something', function () {
-    it('hides a guard with no reachable entity under panel scoped discovery', function () {
-        Filament::setCurrentPanel('catalogue');
-
-        expect(Utils::getGuardOptions())->toHaveKey('admin')
-            ->and(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web']);
-    });
-
-    it('offers a guard once discovery across panels makes entities reachable under it', function () {
-        config()->set('filament-shield.discovery.discover_all_resources', true);
-        Filament::setCurrentPanel('catalogue');
-
-        expect(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web', 'admin' => 'admin']);
-    });
-
-    it('offers a guard that only custom permissions use', function () {
-        config()->set('auth.guards.api', ['driver' => 'session', 'provider' => 'users']);
-        config()->set('filament-shield.custom_permissions', [
-            'Api:SpecialCall' => ['label' => 'Special call', 'guard' => 'api'],
-        ]);
-        Filament::setCurrentPanel('catalogue');
-
-        expect(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'web', 'api' => 'api']);
-    });
-});
-
 describe('generation creates permissions under each entity guard', function () {
     beforeEach(function () {
-        config()->set('filament-shield.discovery.discover_all_resources', true);
         config()->set('filament-shield.super_admin.enabled', false);
-        Filament::setCurrentPanel('catalogue');
+        Filament::setCurrentPanel('central');
     });
 
     it('creates a shared resource permission under every guard it is reachable from', function () {
@@ -179,6 +163,15 @@ describe('generation creates permissions under each entity guard', function () {
         Utils::generateForResource(ReporterResource::class);
 
         expect(Permission::where('name', 'ViewAny:Reporter')->pluck('guard_name')->all())->toBe(['admin']);
+    });
+
+    it('creates another panel\'s entity under the current guard when a plain panel discovers across panels', function () {
+        config()->set('filament-shield.discovery.discover_all_resources', true);
+        Filament::setCurrentPanel('catalogue');
+
+        Utils::generateForResource(ReporterResource::class);
+
+        expect(Permission::where('name', 'ViewAny:Reporter')->pluck('guard_name')->all())->toBe(['web']);
     });
 
     it('creates custom permissions under their declared guard', function () {
@@ -210,6 +203,17 @@ describe('super admin only receives permissions of its own guard', function () {
         $superAdmin = Role::findByName(Utils::getSuperAdminName(), 'web');
 
         expect($superAdmin->permissions->pluck('name')->all())->toBe(['ViewAny:Article']);
+    });
+
+    it('maintains one super admin per managed guard on the central app', function () {
+        Filament::setCurrentPanel('central');
+        Permission::create(['name' => 'ViewAny:Article', 'guard_name' => 'web']);
+        Permission::create(['name' => 'ViewAny:Reporter', 'guard_name' => 'admin']);
+
+        Utils::giveSuperAdminPermission(['ViewAny:Article', 'ViewAny:Reporter']);
+
+        expect(Role::findByName(Utils::getSuperAdminName(), 'web')->permissions->pluck('name')->all())->toBe(['ViewAny:Article'])
+            ->and(Role::findByName(Utils::getSuperAdminName(), 'admin')->permissions->pluck('name')->all())->toBe(['ViewAny:Reporter']);
     });
 });
 

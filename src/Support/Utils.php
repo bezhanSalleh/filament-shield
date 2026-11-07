@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BezhanSalleh\FilamentShield\Support;
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
@@ -12,7 +13,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use RuntimeException;
-use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
@@ -45,28 +45,48 @@ class Utils
     }
 
     /**
-     * The guards the panel's authenticatable model can carry, resolved the way
-     * spatie/laravel-permission does: an explicit guard on the model, else every
-     * auth guard whose provider is that model.
+     * Whether the given panel (default: the current one) carries Shield as its
+     * central app: the panel that manages roles for other panels and tenants.
+     */
+    public static function isCentralApp(?Panel $panel = null): bool
+    {
+        $panel ??= Filament::getCurrentOrDefaultPanel();
+
+        if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
+            return false;
+        }
+
+        /** @var FilamentShieldPlugin $plugin */
+        $plugin = $panel->getPlugin('filament-shield');
+
+        return $plugin->isCentralApp();
+    }
+
+    /**
+     * The guards a panel manages: its own auth guard.
      *
      * @return array<int, string>
      */
     public static function getGuardsForPanel(?Panel $panel = null): array
     {
-        return Guard::getNames(static::getAuthProviderModelForPanel($panel))->values()->all();
+        $panel ??= Filament::getCurrentOrDefaultPanel();
+
+        return array_values(array_filter([$panel?->getAuthGuard()]));
     }
 
     /**
-     * The guards of every panel Shield manages, each resolved through that
-     * panel's own authenticatable, with the current panel's guards first. The
-     * role form is a management surface: a central panel grants roles for
-     * panels whose users it never authenticates.
+     * The guards the current panel manages roles for: its own guards, or, as
+     * the central app, the guards of every panel, its own first.
      *
      * @return array<int, string>
      */
     public static function getGuards(): array
     {
-        return collect([Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()])
+        $panels = static::isCentralApp()
+            ? [Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()]
+            : [Filament::getCurrentOrDefaultPanel()];
+
+        return collect($panels)
             ->filter()
             ->flatMap(fn (Panel $panel): array => static::getGuardsForPanel($panel))
             ->unique()
@@ -284,9 +304,9 @@ class Utils
         return static::getConfig()->tenant_model ?? null;
     }
 
-    public static function createRole(?string $name = null, int | string | null $tenantId = null): Role
+    public static function createRole(?string $name = null, int | string | null $tenantId = null, ?string $guard = null): Role
     {
-        $guardName = static::getFilamentAuthGuard();
+        $guardName = $guard ?? static::getFilamentAuthGuard();
 
         if (static::isTenancyEnabled()) {
             return static::getRoleModel()::firstOrCreate(
@@ -326,18 +346,16 @@ class Utils
                 ->unique()
                 ->values();
 
-            if (static::isTenancyEnabled() && $tenantModel = static::getTenantModel()) {
-
-                $tenants = app($tenantModel)->all();
-
-                foreach ($tenants as $tenant) {
-                    $superAdmin = static::createRole(tenantId: $tenant->getKey());
-                    static::grantMatchingGuardPermissions($superAdmin, $names);
+            // One super admin role per guard the panel manages, and per tenant
+            // when teams are on; each only receives permissions of its guard.
+            foreach (static::getGuards() as $guard) {
+                if (static::isTenancyEnabled() && $tenantModel = static::getTenantModel()) {
+                    foreach (app($tenantModel)->all() as $tenant) {
+                        static::grantMatchingGuardPermissions(static::createRole(tenantId: $tenant->getKey(), guard: $guard), $names);
+                    }
+                } else {
+                    static::grantMatchingGuardPermissions(static::createRole(guard: $guard), $names);
                 }
-
-            } else {
-                $superAdmin = static::createRole();
-                static::grantMatchingGuardPermissions($superAdmin, $names);
             }
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
