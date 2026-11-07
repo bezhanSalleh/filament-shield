@@ -11,8 +11,10 @@ use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
+use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
@@ -63,7 +65,9 @@ class Utils
     }
 
     /**
-     * The guards a panel manages: its own auth guard.
+     * The guards a panel manages: its own auth guard, plus any the plugin
+     * declares through guards(). Every one must be carried by the panel's
+     * authenticatable model, or spatie would refuse the assignments.
      *
      * @return array<int, string>
      */
@@ -71,7 +75,47 @@ class Utils
     {
         $panel ??= Filament::getCurrentOrDefaultPanel();
 
-        return array_values(array_filter([$panel?->getAuthGuard()]));
+        if (! $panel instanceof Panel) {
+            return [];
+        }
+
+        $guards = collect([$panel->getAuthGuard()])
+            ->merge(array_keys(static::getPluginGuardLabels($panel)))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $model = static::getAuthProviderModelForPanel($panel);
+        $carried = Guard::getNames($model);
+
+        $guards->each(function (string $guard) use ($carried, $model, $panel): void {
+            throw_unless(
+                $carried->contains($guard),
+                InvalidArgumentException::class,
+                sprintf('Panel [%s] cannot manage guard [%s]: it is not carried by [%s]. A panel only manages guards whose provider is its authenticatable model.', $panel->getId(), $guard, $model),
+            );
+        });
+
+        return $guards->all();
+    }
+
+    /**
+     * The guard labels the panel's plugin declares, keyed by guard.
+     *
+     * @return array<string, string|null>
+     */
+    public static function getPluginGuardLabels(?Panel $panel = null): array
+    {
+        $panel ??= Filament::getCurrentOrDefaultPanel();
+
+        if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
+            return [];
+        }
+
+        /** @var FilamentShieldPlugin $plugin */
+        $plugin = $panel->getPlugin('filament-shield');
+
+        return $plugin->getGuards();
     }
 
     /**
@@ -102,7 +146,15 @@ class Utils
      */
     public static function getGuardOptions(): array
     {
-        $labels = (array) config('filament-shield.guards', []);
+        $panels = static::isCentralApp()
+            ? [Filament::getCurrentOrDefaultPanel(), ...Filament::getPanels()]
+            : [Filament::getCurrentOrDefaultPanel()];
+
+        // A label from the plugin that manages the guard wins over the config map.
+        $labels = collect($panels)
+            ->filter()
+            ->reverse()
+            ->reduce(fn (array $labels, Panel $panel): array => [...$labels, ...array_filter(static::getPluginGuardLabels($panel))], (array) config('filament-shield.guards', []));
 
         return collect(static::getGuards())
             ->mapWithKeys(fn (string $guard): array => [$guard => (string) ($labels[$guard] ?? $guard)])

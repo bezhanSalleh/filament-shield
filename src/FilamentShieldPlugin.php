@@ -24,6 +24,7 @@ class FilamentShieldPlugin implements FilamentPlugin
     use Plugin\CanBeCentralApp;
     use Plugin\CanCustomizeColumns;
     use Plugin\CanLocalizePermissionLabels;
+    use Plugin\HasGuards;
     use Plugin\HasSimpleResourcePermissionView;
 
     public static function make(): static

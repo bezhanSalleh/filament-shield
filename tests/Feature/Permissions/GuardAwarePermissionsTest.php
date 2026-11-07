@@ -7,6 +7,7 @@ use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CataloguePanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CentralPanelProvider;
+use BezhanSalleh\FilamentShield\Tests\Fixtures\ConsolePanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\GuardedPanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\Admin;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Resources\ArticleResource;
@@ -144,6 +145,41 @@ describe('the catalogue can be narrowed to a guard', function () {
             ->not->toContain('ViewAny:Reporter', 'Api:SpecialCall')
             ->and($api)->toBe(['Api:SpecialCall']);
     });
+});
+
+describe('a panel can manage more guards of its own model', function () {
+    beforeEach(function () {
+        // The console panel's users also hold API tokens on an `api` guard of the same model.
+        config()->set('auth.guards.api', ['driver' => 'session', 'provider' => 'users']);
+        $this->app->register(ConsolePanelProvider::class);
+        $this->app->forgetInstance(PanelRegistry::class);
+        Filament::setCurrentPanel('console');
+    });
+
+    it('manages the declared guards, its own first, labelled by the plugin', function () {
+        expect(Utils::getGuardsForPanel())->toBe(['web', 'api'])
+            ->and(Utils::getGuardOptions())->toBe(['web' => 'Admin', 'api' => 'API console'])
+            ->and(RoleResource::getGrantableGuardOptions())->toBe(['web' => 'Admin', 'api' => 'API console']);
+    });
+
+    it('carries every entity under each managed guard and generates them all', function () {
+        config()->set('filament-shield.super_admin.enabled', true);
+        config()->set('filament-shield.super_admin.define_via_gate', false);
+
+        expect(FilamentShield::getResources()[ArticleResource::class]['guards'])->toBe(['web', 'api']);
+
+        Utils::generateForResource(ArticleResource::class);
+
+        expect(Permission::where('name', 'ViewAny:Article')->pluck('guard_name')->all())->toEqualCanonicalizing(['web', 'api'])
+            ->and(Role::findByName(Utils::getSuperAdminName(), 'api')->permissions->pluck('name')->all())->toContain('ViewAny:Article');
+    });
+
+    it('refuses a guard the panel model does not carry', function () {
+        config()->set('auth.guards.api', ['driver' => 'session', 'provider' => 'admins']);
+        config()->set('auth.providers.admins', ['driver' => 'eloquent', 'model' => Admin::class]);
+
+        Utils::getGuardsForPanel();
+    })->throws(InvalidArgumentException::class, 'cannot manage guard [api]');
 });
 
 describe('generation creates permissions under each entity guard', function () {
