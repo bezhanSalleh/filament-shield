@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
+use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -425,13 +426,21 @@ class Utils
 
             // One super admin role per guard the panel manages, and per tenant
             // when teams are on; each only receives permissions of its guard.
+            $tenantModel = static::isTenancyEnabled() ? static::getTenantModel() : null;
+            $tenantIds = $tenantModel ? $tenantModel::query()->pluck(app($tenantModel)->getKeyName()) : null;
+
             foreach (static::getGuards() as $guard) {
-                if (static::isTenancyEnabled() && $tenantModel = static::getTenantModel()) {
-                    foreach (app($tenantModel)->all() as $tenant) {
-                        static::grantMatchingGuardPermissions(static::createRole(tenantId: $tenant->getKey(), guard: $guard), $names);
+                $permissions = static::getPermissionModel()::query()
+                    ->whereIn('name', $names)
+                    ->where('guard_name', $guard)
+                    ->get();
+
+                if ($tenantIds !== null) {
+                    foreach ($tenantIds as $tenantId) {
+                        static::grantPermissions(static::createRole(tenantId: $tenantId, guard: $guard), $permissions);
                     }
                 } else {
-                    static::grantMatchingGuardPermissions(static::createRole(guard: $guard), $names);
+                    static::grantPermissions(static::createRole(guard: $guard), $permissions);
                 }
             }
 
@@ -550,13 +559,11 @@ class Utils
     /**
      * @param  Collection<int, string>  $names
      */
-    protected static function grantMatchingGuardPermissions(Role $role, Collection $names): void
+    /**
+     * @param  Collection<int, Permission>  $permissions
+     */
+    protected static function grantPermissions(Role $role, Collection $permissions): void
     {
-        $permissions = static::getPermissionModel()::query()
-            ->whereIn('name', $names)
-            ->where('guard_name', $role->guard_name)
-            ->get();
-
         if ($permissions->isNotEmpty()) {
             $role->givePermissionTo($permissions);
         }
