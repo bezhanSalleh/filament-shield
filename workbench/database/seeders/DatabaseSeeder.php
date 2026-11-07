@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Workbench\Database\Seeders;
 
 use BezhanSalleh\FilamentShield\Support\Utils;
-use Filament\Facades\Filament;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
 use Workbench\App\Models\Staff;
@@ -20,18 +19,12 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Admin', 'password' => 'password'],
         );
 
-        foreach (['admin', 'staff'] as $panel) {
-            Artisan::call('shield:generate', ['--all' => true, '--panel' => $panel, '--option' => 'permissions']);
-        }
+        // The admin panel is the central app: one run generates every
+        // panel's permissions under their guards and keeps a super admin
+        // role per guard.
+        Artisan::call('shield:generate', ['--all' => true, '--panel' => 'admin', '--option' => 'permissions']);
 
-        // Generation leaves the current panel on `staff`; the super admin
-        // role belongs to the admin panel's guard.
-        Filament::setCurrentPanel('admin');
-
-        $superAdmin = Utils::createRole();
-        $superAdmin->syncPermissions(Utils::getPermissionModel()::where('guard_name', $superAdmin->guard_name)->pluck('id'));
-
-        $user->assignRole($superAdmin);
+        $user->assignRole(Utils::getRoleModel()::findByName(Utils::getSuperAdminName(), 'web'));
 
         // A staff member on the `staff` guard with every staff permission.
         $staff = Staff::query()->firstOrCreate(

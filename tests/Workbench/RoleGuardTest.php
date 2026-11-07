@@ -22,11 +22,13 @@ beforeEach(function () {
     actingAs(User::factory()->create());
 });
 
-it('offers the guards the panel user model can carry, labelled from config', function () {
-    expect(Utils::getGuardOptions())->toBe(['web' => 'Admin Panel', 'staff' => 'Staff Panel']);
+it('offers every guard the central app manages, its own first, labelled by plugin and config', function () {
+    $options = ['web' => 'Admin Panel', 'api' => 'API console', 'staff' => 'Staff Panel'];
+
+    expect(Utils::getGuardOptions())->toBe($options);
 
     livewire(CreateRole::class)
-        ->assertSchemaComponentExists('guard_name', 'form', fn (Select $select): bool => $select->getOptions() === ['web' => 'Admin Panel', 'staff' => 'Staff Panel']);
+        ->assertSchemaComponentExists('guard_name', 'form', fn (Select $select): bool => $select->getOptions() === $options);
 });
 
 it('persists only permissions whose entities belong to the selected guard', function () {

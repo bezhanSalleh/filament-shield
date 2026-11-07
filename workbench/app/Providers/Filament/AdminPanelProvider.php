@@ -31,7 +31,11 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->plugins([
                 FilamentShieldPlugin::make()
-                    ->centralApp(),
+                    ->centralApp()
+                    ->guards([
+                        'web' => 'Admin Panel',
+                        'api' => 'API console',
+                    ]),
             ])
             ->resources([PostResource::class])
             ->pages([Dashboard::class])
