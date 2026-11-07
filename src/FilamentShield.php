@@ -207,16 +207,14 @@ class FilamentShield
 
     protected function resolveSubject(string $entity): string
     {
-        $entity = resolve($entity);
-
         $subject = match (true) {
-            $entity instanceof Resource => Utils::getConfig()->resources->subject,
-            $entity instanceof Page => Utils::getConfig()->pages->subject,
-            $entity instanceof Widget => Utils::getConfig()->widgets->subject,
+            is_a($entity, Resource::class, true) => config('filament-shield.resources.subject'),
+            is_a($entity, Page::class, true) => config('filament-shield.pages.subject'),
+            is_a($entity, Widget::class, true) => config('filament-shield.widgets.subject'),
             default => throw new InvalidArgumentException('Entity must be an instance of Resource, Page, or Widget.'),
         };
 
-        if ($subject === 'model' && method_exists($entity::class, 'getModel')) {
+        if ($subject === 'model' && method_exists($entity, 'getModel')) {
             return class_basename($entity::getModel());
         }
 
@@ -298,7 +296,7 @@ class FilamentShield
 
     private function buildPermissionKey(string $entity, string $affix, string $subject): string
     {
-        $permissionConfig = Utils::getConfig()->permissions;
+        $permissionConfig = (object) config('filament-shield.permissions', []);
 
         $this->validateSeparatorCaseCompatibility($permissionConfig->separator, $permissionConfig->case);
 

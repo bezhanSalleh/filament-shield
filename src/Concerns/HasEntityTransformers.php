@@ -14,8 +14,10 @@ trait HasEntityTransformers
 {
     public function transformResources(): ?array
     {
+        $excluded = Utils::getConfig()->resources->exclude;
+
         return $this->discoverResources()
-            ->reject(fn (string $resource): bool => in_array($resource, Utils::getConfig()->resources->exclude))
+            ->reject(fn (string $resource): bool => in_array($resource, $excluded))
             ->mapWithKeys(fn (string $resource): array => [
                 $resource => [
                     'resourceFqcn' => $resource,
@@ -31,26 +33,23 @@ trait HasEntityTransformers
 
     public function transformPages(): ?array
     {
-        $clusters = $this->discoverPages()
+        $config = Utils::getConfig()->pages;
+        $pages = $this->discoverPages();
+
+        $clusters = $pages
             ->map(fn (string $page): ?string => $page::getCluster())
             ->reject(fn (mixed $cluster): bool => is_null($cluster))
             ->unique()
             ->values()
             ->toArray();
 
-        return $this->discoverPages()
-            ->reject(function (string $page) use ($clusters): bool {
-                if (in_array($page, $clusters)) {
-                    return true;
-                }
-
-                return in_array($page, Utils::getConfig()->pages->exclude);
-            })
+        return $pages
+            ->reject(fn (string $page): bool => in_array($page, $clusters) || in_array($page, $config->exclude))
             ->mapWithKeys(fn (string $page): array => [
                 $page => [
                     'pageFqcn' => $page,
                     'guards' => $this->guardsFor('pages', $page),
-                    'permissions' => $this->getDefaultPermissionKeys($page, Utils::getConfig()->pages->prefix),
+                    'permissions' => $this->getDefaultPermissionKeys($page, $config->prefix),
                 ],
             ])
             ->toArray();
@@ -58,18 +57,24 @@ trait HasEntityTransformers
 
     public function transformWidgets(): ?array
     {
+        $config = Utils::getConfig()->widgets;
+
         return $this->discoverWidgets()
             ->reject(fn (string | WidgetConfiguration $widget): bool => in_array(
                 needle: $this->getWidgetInstanceFromWidgetConfiguration($widget),
-                haystack: Utils::getConfig()->widgets->exclude
+                haystack: $config->exclude
             ))
-            ->mapWithKeys(fn (string | WidgetConfiguration $widget): array => [
-                $widget => [
-                    'widgetFqcn' => $this->getWidgetInstanceFromWidgetConfiguration($widget),
-                    'guards' => $this->guardsFor('widgets', $this->getWidgetInstanceFromWidgetConfiguration($widget)),
-                    'permissions' => $this->getDefaultPermissionKeys($widget, Utils::getConfig()->widgets->prefix),
-                ],
-            ])
+            ->mapWithKeys(function (string | WidgetConfiguration $widget) use ($config): array {
+                $widgetFqcn = $this->getWidgetInstanceFromWidgetConfiguration($widget);
+
+                return [
+                    $widget => [
+                        'widgetFqcn' => $widgetFqcn,
+                        'guards' => $this->guardsFor('widgets', $widgetFqcn),
+                        'permissions' => $this->getDefaultPermissionKeys($widget, $config->prefix),
+                    ],
+                ];
+            })
             ->toArray();
     }
 
@@ -205,7 +210,7 @@ trait HasEntityTransformers
 
     protected function getResourcesToManage(): array
     {
-        return collect(Utils::getConfig()->resources->manage)->toArray();
+        return (array) config('filament-shield.resources.manage', []);
     }
 
     protected function getDefaultPolicyMethodsOrFor(?string $resource = null): array
@@ -214,7 +219,7 @@ trait HasEntityTransformers
         $defaultPolicyMethods = $policyConfig->methods;
 
         if (filled($resource)) {
-            $resourcePolicyMethods = data_get($this->getResourcesToManage(), $resource);
+            $resourcePolicyMethods = $this->getResourcesToManage()[$resource] ?? null;
 
             $defaultPolicyMethods = $policyConfig->merge
                 ? array_merge($defaultPolicyMethods, $resourcePolicyMethods ?? [])

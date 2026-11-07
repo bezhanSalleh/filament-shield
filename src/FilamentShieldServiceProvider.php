@@ -53,9 +53,10 @@ class FilamentShieldServiceProvider extends PackageServiceProvider
         $this->initAboutCommand();
 
         if (Utils::isSuperAdminDefinedViaGate()) {
-            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(fn (object $user, string $ability): ?bool => match (Utils::getSuperAdminGateInterceptionStatus()) {
-                'before' => $user->hasRole(Utils::getSuperAdminName()) ? true : null,
-                'after' => $user->hasRole(Utils::getSuperAdminName()),
+            // Read the config directly: this runs on every Gate check.
+            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(fn (object $user, string $ability): ?bool => match (config('filament-shield.super_admin.intercept_gate')) {
+                'before' => $user->hasRole(config('filament-shield.super_admin.name')) ? true : null,
+                'after' => $user->hasRole(config('filament-shield.super_admin.name')),
                 default => false
             });
         }

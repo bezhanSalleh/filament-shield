@@ -247,10 +247,13 @@ class Utils
 
     public static function getGeneratorOption(): string
     {
+        $permissions = (bool) config('filament-shield.permissions.generate');
+        $policies = (bool) config('filament-shield.policies.generate');
+
         return match (true) {
-            static::getConfig()->permissions->generate && static::getConfig()->policies->generate => 'policies_and_permissions',
-            static::getConfig()->permissions->generate => 'permissions',
-            static::getConfig()->policies->generate => 'policies',
+            $permissions && $policies => 'policies_and_permissions',
+            $permissions => 'permissions',
+            $policies => 'policies',
             default => 'none',
         };
     }
