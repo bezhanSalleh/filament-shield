@@ -68,5 +68,8 @@ The role name rule read the team from `Filament::getTenant()`, which is null on 
 ## D23. Workbench as the central shape
 The admin panel is the central app and manages `web`, an `api` guard on the same `User`, and the staff panel's `staff` guard on `Staff`. One generate run from it produces every panel's permissions and a super admin per guard, which is the setup the matrix calls the combined feature.
 
+## D24. Post-feature audit: safe items applied, design changes deferred
+Two read-only audits (performance, security, optimisation; developer experience and functionality) ran after the guards work. Every behaviour-preserving finding was verified in the code and applied as its own checkpoint; the list and the deferred items that change behaviour or design are in `AUDIT.md`. Two audit suggestions were declined on the spot: shipping the nullable-pivot migration (D21 keeps it in the README) and renaming command flags (a soft break, deferred).
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.
