@@ -147,7 +147,7 @@ class GenerateCommand extends Command
 
     protected static function getPolicyStub(string $model): string
     {
-        if (resolve($model) instanceof Authenticatable) {
+        if (is_a($model, Authenticatable::class, true)) {
             return 'AuthenticatablePolicy';
         }
 

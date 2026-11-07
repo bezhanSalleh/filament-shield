@@ -159,12 +159,10 @@ trait HasLabelResolver
      */
     protected function resolveEntityLabel(string $entity): string
     {
-        $instance = resolve($entity);
-
         return match (true) {
-            $instance instanceof Resource => $this->getLocalizedResourceLabel($instance),
-            $instance instanceof Page => $this->getLocalizedPageLabel($instance),
-            $instance instanceof Widget => $this->getLocalizedWidgetLabel($instance),
+            is_a($entity, Resource::class, true) => $this->getLocalizedResourceLabel($entity),
+            is_a($entity, Page::class, true) => $this->getLocalizedPageLabel($entity),
+            is_a($entity, Widget::class, true) => $this->getLocalizedWidgetLabel($entity),
             default => throw new InvalidArgumentException('Entity must be an instance of Resource, Page, or Widget.'),
         };
     }

@@ -35,7 +35,7 @@ class FilamentShieldPlugin implements FilamentPlugin
     public static function get(): static
     {
         /** @var static $plugin */
-        $plugin = filament(app(static::class)->getId());
+        $plugin = filament('filament-shield');
 
         return $plugin;
     }

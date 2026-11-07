@@ -324,10 +324,15 @@ class Utils
         return (bool) config('filament-shield.register_role_policy') && filled(static::getRolePolicyPath());
     }
 
-    public static function showModelPath(string $resourceFQCN): string
+    /**
+     * The model class shown under a resource section, when enabled. It used
+     * to instantiate the model to read its class, which boots HasPanelShield
+     * and queries the roles table on every section render.
+     */
+    public static function showModelPath(string $modelFqcn): string
     {
         return config('filament-shield.shield_resource.show_model_path', true)
-            ? (new ($resourceFQCN::getModel())())::class
+            ? ltrim($modelFqcn, '\\')
             : '';
     }
 
