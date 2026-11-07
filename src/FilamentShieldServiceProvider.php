@@ -61,8 +61,8 @@ class FilamentShieldServiceProvider extends PackageServiceProvider
             });
         }
 
-        if (Utils::isRolePolicyRegistered()) {
-            Gate::policy(Utils::getRoleModel(), Utils::getRolePolicyPath());
+        if (config('filament-shield.register_role_policy') && ($rolePolicy = Utils::getRolePolicyPath())) {
+            Gate::policy(Utils::getRoleModel(), $rolePolicy);
         }
 
         Filament::serving(function (): void {

@@ -319,7 +319,8 @@ class Utils
 
     public static function isRolePolicyRegistered(): bool
     {
-        return filled(static::getRolePolicyPath()) && static::getConfig()->register_role_policy;
+        // The flag first: the path check reads the filesystem and composer.json.
+        return (bool) config('filament-shield.register_role_policy') && filled(static::getRolePolicyPath());
     }
 
     public static function showModelPath(string $resourceFQCN): string
