@@ -43,6 +43,10 @@ class SeederCommand extends Command
 
     public function handle(): int
     {
+        if ($this->isProhibited()) {
+            return self::FAILURE;
+        }
+
         $path = database_path('seeders/ShieldSeeder.php');
 
         if (! $this->option('force') && $this->checkForCollision(paths: [$path])) {
@@ -231,8 +235,10 @@ class SeederCommand extends Command
         }
 
         if ((Utils::getPermissionModel()::exists() && is_null($option)) || $option === 'direct_permissions') {
+            $viaRoles = $directPermissionNames->flatten()->unique()->all();
+
             $directPermissions = collect(Utils::getPermissionModel()::get())
-                ->filter(fn (object $permission): bool => ! in_array($permission->name, $directPermissionNames->unique()->flatten()->all()))
+                ->filter(fn (object $permission): bool => ! in_array($permission->name, $viaRoles))
                 ->map(fn (object $permission): array => [
                     'name' => $permission->name,
                     'guard_name' => $permission->guard_name,
@@ -331,21 +337,21 @@ class SeederCommand extends Command
 
         if (! $all) {
             if (is_null($option) || $option === 'permissions_via_roles') {
-                $userIdsWithRoles = DB::table('model_has_roles')
+                $userIdsWithRoles = DB::table($this->permissionTable('model_has_roles'))
                     ->where('model_type', $morphClass)
                     ->distinct()
                     ->pluck('model_id');
             }
 
             if (is_null($option) || $option === 'direct_permissions') {
-                $userIdsWithPermissions = DB::table('model_has_permissions')
+                $userIdsWithPermissions = DB::table($this->permissionTable('model_has_permissions'))
                     ->where('model_type', $morphClass)
                     ->distinct()
                     ->pluck('model_id');
             }
 
             $userIds = $userIdsWithRoles->merge($userIdsWithPermissions)->unique();
-            $users = $userModel::whereIn('id', $userIds)->get();
+            $users = $userModel::whereKey($userIds)->get();
         } else {
             $users = $userModel::all();
         }
@@ -354,14 +360,19 @@ class SeederCommand extends Command
         $tenantIds = collect([null]); // null for global context
         if ($tenancyEnabled) {
             $teamForeignKey = Utils::getTenantModelForeignKey();
-            $tenantIds = DB::table('roles')
+            $tenantIds = DB::table($this->permissionTable('roles'))
                 ->whereNotNull($teamForeignKey)
                 ->distinct()
                 ->pluck($teamForeignKey)
                 ->prepend(null); // Include global context
         }
 
-        return $users->map(function (Model $user) use ($option, $tenancyEnabled, $tenantIds) {
+        // A shared generated password is hashed once, not once per user.
+        $sharedPasswordHash = $this->passwordMode === 'generate' && ! $this->useRandomPasswords
+            ? bcrypt($this->generatedPassword)
+            : null;
+
+        return $users->map(function (Model $user) use ($option, $tenancyEnabled, $tenantIds, $sharedPasswordHash) {
             $data = $user->toArray();
 
             // Handle password based on mode
@@ -369,8 +380,7 @@ class SeederCommand extends Command
             if ($this->passwordMode === 'include') {
                 $data['password'] = $user->password;
             } elseif ($this->passwordMode === 'generate') {
-                $password = $this->useRandomPasswords ? Str::random(16) : $this->generatedPassword;
-                $data['password'] = bcrypt($password);
+                $data['password'] = $sharedPasswordHash ?? bcrypt(Str::random(16));
             }
 
             $collectRoles = is_null($option) || $option === 'permissions_via_roles';
@@ -451,12 +461,12 @@ class SeederCommand extends Command
             $morphClass = (new $userModel)->getMorphClass();
 
             // Get user IDs directly from pivot tables (bypasses team scoping)
-            $userIdsWithRoles = DB::table('model_has_roles')
+            $userIdsWithRoles = DB::table($this->permissionTable('model_has_roles'))
                 ->where('model_type', $morphClass)
                 ->distinct()
                 ->pluck('model_id');
 
-            $userIdsWithPermissions = DB::table('model_has_permissions')
+            $userIdsWithPermissions = DB::table($this->permissionTable('model_has_permissions'))
                 ->where('model_type', $morphClass)
                 ->distinct()
                 ->pluck('model_id');
@@ -512,5 +522,13 @@ class SeederCommand extends Command
         sort($tables);
 
         return implode('_', array_map(Str::singular(...), $tables));
+    }
+
+    /**
+     * A spatie table name as configured, not as named by default.
+     */
+    protected function permissionTable(string $name): string
+    {
+        return (string) config(sprintf('permission.table_names.%s', $name), $name);
     }
 }

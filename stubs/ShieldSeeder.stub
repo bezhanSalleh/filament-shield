@@ -196,12 +196,12 @@ class ShieldSeeder extends Seeder
         $permissionModel = Utils::getPermissionModel();
 
         foreach ($permissions as $permission) {
-            if ($permissionModel::whereName($permission['name'])->doesntExist()) {
-                $permissionModel::create([
-                    'name' => $permission['name'],
-                    'guard_name' => $permission['guard_name'],
-                ]);
-            }
+            // A permission is unique per name and guard; the same name may
+            // exist under several guards.
+            $permissionModel::firstOrCreate([
+                'name' => $permission['name'],
+                'guard_name' => $permission['guard_name'],
+            ]);
         }
     }
 }
