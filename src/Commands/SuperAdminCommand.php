@@ -14,6 +14,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -28,7 +29,8 @@ class SuperAdminCommand extends Command
 
     public $signature = 'shield:super-admin
         {--user= : ID of user to be made super admin.}
-        {--panel= : Panel ID to get the configuration from.}
+        {--panel= : Panel to create the super admin for; it sets the guard and the user model.}
+        {--guard= : Guard to create the super admin for when the panel manages more than one; defaults to the panel guard.}
         {--tenant= : Team/Tenant ID to assign the role for; omit it for a global assignment when the pivot team key is nullable.}
     ';
 
@@ -37,6 +39,8 @@ class SuperAdminCommand extends Command
     protected Authenticatable $superAdmin;
 
     protected ?string $panel = null;
+
+    protected string $guard;
 
     protected ?Model $superAdminRole = null;
 
@@ -58,6 +62,15 @@ class SuperAdminCommand extends Command
         );
 
         Filament::setCurrentPanel($this->panel);
+
+        $this->guard = (string) ($this->option('guard') ?: Utils::getFilamentAuthGuard());
+        $managedGuards = Utils::getGuards();
+
+        if (! in_array($this->guard, $managedGuards, true)) {
+            $this->components->error(sprintf('Panel [%s] does not manage guard [%s]; it manages [%s].', $this->panel, $this->guard, implode(', ', $managedGuards)));
+
+            return self::FAILURE;
+        }
 
         $tenantId = $this->option('tenant');
 
@@ -107,9 +120,9 @@ class SuperAdminCommand extends Command
             // No tenant means a global assignment: the role has no team and
             // the pivot row carries none, so it applies in every team.
             setPermissionsTeamId(filled($tenantId) ? $tenantId : null);
-            $this->superAdminRole = Utils::createRole(tenantId: filled($tenantId) ? $tenantId : null);
+            $this->superAdminRole = Utils::createRole(tenantId: filled($tenantId) ? $tenantId : null, guard: $this->guard);
         } else {
-            $this->superAdminRole = Utils::createRole();
+            $this->superAdminRole = Utils::createRole(guard: $this->guard);
         }
 
         $this->superAdminRole->syncPermissions(Utils::getPermissionModel()::where('guard_name', $this->superAdminRole->guard_name)->pluck('id'));
@@ -130,7 +143,9 @@ class SuperAdminCommand extends Command
 
     protected function getAuthGuard(): Guard
     {
-        return Filament::getPanel($this->panel)->auth();
+        // The chosen guard's provider decides the user model, so a central
+        // app can create another panel's super admin from here.
+        return Auth::guard($this->guard);
     }
 
     protected function getUserProvider(): UserProvider

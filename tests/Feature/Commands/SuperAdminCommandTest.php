@@ -6,6 +6,7 @@ use BezhanSalleh\FilamentShield\Commands\SuperAdminCommand;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\Team;
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\PanelRegistry;
 use Illuminate\Database\Schema\Blueprint;
@@ -315,5 +316,35 @@ describe('command behavior', function () {
 
         $user->refresh();
         expect($user->hasRole(Utils::getSuperAdminName()))->toBeTrue();
+    });
+});
+
+describe('choosing the guard', function () {
+    it('creates the super admin for a managed guard named with --guard', function () {
+        config()->set('auth.guards.api', ['driver' => 'session', 'provider' => 'users']);
+        /** @var FilamentShieldPlugin $plugin */
+        $plugin = Filament::getPanel('admin')->getPlugin('filament-shield');
+        $plugin->guards(['web', 'api']);
+
+        $user = superAdminUserModel()::factory()->create();
+
+        $this->artisan('shield:super-admin', [
+            '--user' => $user->id,
+            '--panel' => 'admin',
+            '--guard' => 'api',
+        ])->assertSuccessful();
+
+        expect(Utils::getRoleModel()::where('name', Utils::getSuperAdminName())->pluck('guard_name')->all())->toBe(['api'])
+            ->and($user->fresh()->roles()->first()->guard_name)->toBe('api');
+    });
+
+    it('refuses a guard the panel does not manage', function () {
+        $user = superAdminUserModel()::factory()->create();
+
+        $this->artisan('shield:super-admin', [
+            '--user' => $user->id,
+            '--panel' => 'admin',
+            '--guard' => 'api',
+        ])->assertFailed();
     });
 });
