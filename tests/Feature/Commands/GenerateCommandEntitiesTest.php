@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use BezhanSalleh\FilamentShield\Events\PermissionsGenerated;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\CataloguePanelProvider;
 use Filament\PanelRegistry;
+use Illuminate\Support\Facades\Event;
 use Spatie\Permission\Models\Permission;
 
 beforeEach(function () {
@@ -41,4 +43,15 @@ it('warns about a custom permission under a guard no panel manages', function ()
     $this->artisan('shield:generate', ['--panel' => 'catalogue', '--option' => 'permissions', '--all' => true])
         ->expectsOutputToContain('Custom permission [Api:Export] is under guard [api], which no panel manages')
         ->assertSuccessful();
+});
+
+it('dispatches PermissionsGenerated with the panel, option and counts', function () {
+    Event::fake([PermissionsGenerated::class]);
+
+    $this->artisan('shield:generate', ['--panel' => 'catalogue', '--option' => 'permissions', '--all' => true])
+        ->assertSuccessful();
+
+    Event::assertDispatched(PermissionsGenerated::class, fn (PermissionsGenerated $event): bool => $event->panel === 'catalogue'
+        && $event->option === 'permissions'
+        && $event->counts['permissions'] > 0);
 });

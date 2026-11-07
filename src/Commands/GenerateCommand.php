@@ -7,6 +7,7 @@ namespace BezhanSalleh\FilamentShield\Commands;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanGeneratePolicy;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanGenerateRelationshipsForTenancy;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanManipulateFiles;
+use BezhanSalleh\FilamentShield\Events\PermissionsGenerated;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Facades\Filament;
@@ -134,6 +135,8 @@ class GenerateCommand extends Command
             $this->generateRelationships(Filament::getPanel($panel));
             $this->components->info('Successfully generated relationships for the given panel.');
         }
+
+        PermissionsGenerated::dispatch((string) $panel, (string) $this->generatorOption, $this->counts);
 
         $this->newLine();
 
