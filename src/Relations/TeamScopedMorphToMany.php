@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace BezhanSalleh\FilamentShield\Relations;
 
+use BezhanSalleh\FilamentShield\Support\Utils;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Query\Builder;
+use RuntimeException;
 use Spatie\Permission\Support\Config;
 
 /**
@@ -36,6 +38,10 @@ class TeamScopedMorphToMany extends MorphToMany
     protected function baseAttachRecord($id, $timed): array
     {
         $record = parent::baseAttachRecord($id, $timed);
+
+        if (getPermissionsTeamId() === null && ! Utils::supportsGlobalRoles()) {
+            throw new RuntimeException('A global assignment (no team) needs a nullable team key on the pivot tables; see "Global roles across teams" in the Shield README, or set a team with setPermissionsTeamId() first.');
+        }
 
         $record[Config::teamForeignKey()] = getPermissionsTeamId();
 
