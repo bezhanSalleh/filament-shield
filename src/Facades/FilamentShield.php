@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \BezhanSalleh\FilamentShield\FilamentShield resolveEntityGuardsUsing(\Closure $callback)
  * @method static \BezhanSalleh\FilamentShield\FilamentShield enforcePolicies(bool|\Closure $condition = true, array|null $except = null)
  * @method static void registerEnforcedPolicies()
+ * @method static void flushCatalogue()
  * @method static array<int, string> getGuards()
  * @method static array<string, string> getGuardOptions()
  * @method static bool isCentralApp(\Filament\Panel|null $panel = null)

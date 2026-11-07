@@ -1076,6 +1076,18 @@ composer serve
 
 It opens at `/admin`; sign in with `admin@example.com` and `password`.
 
+### Testing your app
+Shield's catalogue is memoised per request. A test that switches panels or changes `filament-shield.*` config after the first read should call `FilamentShield::flushCatalogue()` before reading again. A super admin for a test is one command away:
+
+```php
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
+
+$this->artisan('shield:generate', ['--all' => true, '--panel' => 'admin', '--option' => 'permissions']);
+$this->artisan('shield:super-admin', ['--user' => $user->id, '--panel' => 'admin']);
+
+FilamentShield::flushCatalogue();
+```
+
 ## Version Support
 
 Only the latest major plugin line receives active development. Older lines stay installable for legacy projects but get no new features; they only receive security fixes while their Filament target is still supported upstream.

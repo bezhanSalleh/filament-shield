@@ -12,6 +12,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Concerns\EvaluatesClosures;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -85,6 +86,15 @@ class FilamentShield
     public function supportsGlobalRoles(): bool
     {
         return Utils::supportsGlobalRoles();
+    }
+
+    /**
+     * Forget the memoised catalogue so the next read rebuilds it, for tests
+     * that change panels or Shield config within one request.
+     */
+    public function flushCatalogue(): void
+    {
+        Once::flush();
     }
 
     public function registerEnforcedPolicies(): void
