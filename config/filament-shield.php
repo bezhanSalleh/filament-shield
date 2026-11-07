@@ -264,9 +264,12 @@ return [
     | Guard Labels
     |--------------------------------------------------------------------------
     |
-    | The role form offers every auth guard the panel's user model can carry.
-    | Map a guard to a friendlier label here; guards without an entry show
-    | their name.
+    | A panel manages its own auth guard. To manage more guards of the same
+    | user model, declare them on the plugin: FilamentShieldPlugin::make()
+    | ->guards(['web' => 'Admin', 'api' => 'API console']). To manage every
+    | panel's guards from one panel, mark it ->centralApp(). This map only
+    | labels guards; a label set on the plugin wins, and guards without one
+    | show their name.
     |
     |   'guards' => ['web' => 'Web Application', 'admin' => 'Admin Portal'],
     |
@@ -279,9 +282,12 @@ return [
     | Entity Discovery
     |--------------------------------------------------------------------------
     |
-    | By default, Shield only looks for entities in your default Filament
-    | panel. Enable these options if you're using multiple panels and want
-    | Shield to discover entities across all of them.
+    | By default, Shield only looks for entities in the current panel.
+    | Enable these options when several panels share the same users and
+    | guard, so one panel can generate and manage all of their permissions
+    | under its own guard. To manage panels on other guards or other user
+    | models from one place, mark that panel ->centralApp() on the plugin
+    | instead; the central app spans every panel without these flags.
     |
     */
 
@@ -298,7 +304,8 @@ return [
     |
     | Shield can automatically register a policy for role management itself.
     | This lets you control who can manage roles using Laravel's built-in
-    | authorization system. Requires a RolePolicy class in your app.
+    | authorization system. The class is looked up at RolePolicy.php under
+    | the configured policies path and registered only when it exists.
     |
     */
 

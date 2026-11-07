@@ -747,6 +747,8 @@ class User extends Authenticatable
     use HasGlobalRoles;
 }
 ```
+With `HasGlobalRoles` a Filament `relationship('roles')` field on your user resource saves with the current team on its own, so the `saveRelationshipsUsing` closure shown under [Users](#users-assigning-roles-to-users) is no longer needed.
+
 `shield:super-admin` then works without `--tenant` and assigns the super admin globally. While the column is still `NOT NULL` it stops and points here instead of failing inside spatie. The central app's role form offers "global" as a team; a tenant panel never does. Apps that keep the stock migration assign the super admin per team instead, when a team is created.
 
 #### Layout Customization

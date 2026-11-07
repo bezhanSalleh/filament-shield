@@ -39,7 +39,7 @@ class GenerateCommand extends Command
         {--widget= : One or many widgets separated by comma (,) }
         {--exclude : Exclude the given entities during generation }
         {--ignore-existing-policies : Ignore generating policies that already exist }
-        {--panel= : Panel ID to get the components(resources, pages, widgets)}
+        {--panel= : Panel whose entities and guard to generate for; the central app generates every panel under their guards.}
         {--relationships : Generate relationships for the given panel, only works if the panel has tenancy enabled}
     ';
 
