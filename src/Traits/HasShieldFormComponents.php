@@ -104,13 +104,16 @@ trait HasShieldFormComponents
             }
 
             if ($component->isVisible() && $permissions !== []) {
-                $component->state(
-                    collect($permissions)
-                        /** @phpstan-ignore-next-line */
-                        ->filter(fn ($value, $key) => $record->checkPermissionTo($key))
-                        ->keys()
-                        ->toArray()
-                );
+                // One name set from the role's loaded permissions instead of a
+                // spatie lookup per option; same semantics as Role::hasPermissionTo().
+                /** @phpstan-ignore-next-line */
+                $granted = $record->permissions
+                    ->where('guard_name', $record->getAttribute('guard_name'))
+                    ->pluck('name')
+                    ->flip()
+                    ->all();
+
+                $component->state(array_values(array_intersect(array_keys($permissions), array_keys($granted))));
             }
         }
     }
