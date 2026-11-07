@@ -281,22 +281,18 @@ class FilamentShield
      */
     protected function validateSeparatorCaseCompatibility(string $separator, string $case): void
     {
-        once(function () use ($separator, $case): true {
-            $conflicts = [
-                '_' => ['snake', 'lower_snake', 'upper_snake'],
-                '-' => ['kebab'],
-            ];
+        $conflicts = [
+            '_' => ['snake', 'lower_snake', 'upper_snake'],
+            '-' => ['kebab'],
+        ];
 
-            if (isset($conflicts[$separator]) && in_array($case, $conflicts[$separator], true)) {
-                throw new InvalidArgumentException(
-                    sprintf('The separator "%s" cannot be used with the "%s" case format because ', $separator, $case) .
-                    "it conflicts with the case's own delimiter, making it impossible to distinguish " .
-                    'the affix from the subject in permission keys.'
-                );
-            }
-
-            return true;
-        });
+        if (isset($conflicts[$separator]) && in_array($case, $conflicts[$separator], true)) {
+            throw new InvalidArgumentException(
+                sprintf('The separator "%s" cannot be used with the "%s" case format because ', $separator, $case) .
+                "it conflicts with the case's own delimiter, making it impossible to distinguish " .
+                'the affix from the subject in permission keys.'
+            );
+        }
     }
 
     private function buildPermissionKey(string $entity, string $affix, string $subject): string

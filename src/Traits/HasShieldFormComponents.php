@@ -92,7 +92,7 @@ trait HasShieldFormComponents
 
     public static function getResourcePermissionOptions(array $entity): array
     {
-        return once(fn (): array => FilamentShield::getResourcePermissionsWithLabels($entity['resourceFqcn']));
+        return FilamentShield::getResourcePermissionsWithLabels($entity['resourceFqcn']);
     }
 
     public static function setPermissionStateForRecordPermissions(Component $component, string $operation, array $permissions, ?Model $record): void
