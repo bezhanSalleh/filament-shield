@@ -101,7 +101,7 @@ class Utils
             throw_unless(
                 $carried->contains($guard),
                 InvalidArgumentException::class,
-                sprintf('Panel [%s] cannot manage guard [%s]: it is not carried by [%s]. A panel only manages guards whose provider is its authenticatable model.', $panel->getId(), $guard, $model),
+                sprintf('Panel [%s] cannot manage guard [%s]: it is not carried by [%s]. Point auth.guards.%s.provider at that model, or declare its guards on the model with `protected $guard_name = [...]`.', $panel->getId(), $guard, $model, $guard),
             );
         });
 

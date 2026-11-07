@@ -309,6 +309,12 @@ class GenerateCommand extends Command
             $generated = collect(FilamentShield::getCustomPermissions())->keys();
             $this->counts['permissions'] += count($generated);
 
+            $managedGuards = Utils::getGuards();
+
+            collect(FilamentShield::getCustomPermissionGuards())
+                ->reject(fn (string $guard): bool => in_array($guard, $managedGuards, true))
+                ->each(fn (string $guard, string $permission) => $this->components->warn(sprintf('Custom permission [%s] is under guard [%s], which no panel manages; it will not appear on the role form. See FilamentShieldPlugin::guards().', $permission, $guard)));
+
             if ($this->option('verbose') && $generated->isNotEmpty()) {
                 $this->table(
                     ['#', 'Custom Permissions'],

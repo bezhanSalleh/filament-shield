@@ -32,3 +32,13 @@ it('skips the widgets named with --widget when excluding', function () {
 
     expect(Permission::where('name', 'View:RevenueChart')->exists())->toBeFalse();
 });
+
+it('warns about a custom permission under a guard no panel manages', function () {
+    config()->set('filament-shield.custom_permissions', [
+        'Api:Export' => ['label' => 'Export', 'guard' => 'api'],
+    ]);
+
+    $this->artisan('shield:generate', ['--panel' => 'catalogue', '--option' => 'permissions', '--all' => true])
+        ->expectsOutputToContain('Custom permission [Api:Export] is under guard [api], which no panel manages')
+        ->assertSuccessful();
+});

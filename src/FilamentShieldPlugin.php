@@ -57,7 +57,9 @@ class FilamentShieldPlugin implements FilamentPlugin
 
     public function boot(Panel $panel): void
     {
-        //
+        // Fail at panel boot, with the fix in the message, rather than on the
+        // first role form render or generate run.
+        Utils::getGuardsForPanel($panel);
     }
 
     /**
