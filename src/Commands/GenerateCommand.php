@@ -33,7 +33,7 @@ class GenerateCommand extends Command
     /** @var string */
     public $signature = 'shield:generate
         {--all : Generate permissions/policies for all entities }
-        {--option= : Override the config generator option(<fg=green;options=bold>policies_and_permissions,policies,permissions and tenant_relationships</>)}
+        {--option= : Override the config generator option(<fg=green;options=bold>policies_and_permissions,policies,permissions</>)}
         {--resource= : One or many resources separated by comma (,) }
         {--page= : One or many pages separated by comma (,) }
         {--widget= : One or many widgets separated by comma (,) }
@@ -174,11 +174,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getResources())
             ->filter(function (array $resource): bool {
                 if ($this->excludeResources) {
-                    return ! in_array(Str::of($resource['resourceFqcn'])->afterLast('\\'), $this->resources);
+                    return ! in_array(class_basename($resource['resourceFqcn']), $this->resources);
                 }
 
                 if ($this->onlyResources) {
-                    return in_array(Str::of($resource['resourceFqcn'])->afterLast('\\'), $this->resources);
+                    return in_array(class_basename($resource['resourceFqcn']), $this->resources);
                 }
 
                 return true;
@@ -191,11 +191,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getPages())
             ->filter(function (array $page): bool {
                 if ($this->excludePages) {
-                    return ! in_array(Str::of($page['pageFqcn'])->afterLast('\\'), $this->pages);
+                    return ! in_array(class_basename($page['pageFqcn']), $this->pages);
                 }
 
                 if ($this->onlyPages) {
-                    return in_array(Str::of($page['pageFqcn'])->afterLast('\\'), $this->pages);
+                    return in_array(class_basename($page['pageFqcn']), $this->pages);
                 }
 
                 return true;
@@ -208,11 +208,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getWidgets())
             ->filter(function (array $widget): bool {
                 if ($this->excludeWidgets) {
-                    return ! in_array(Str::of($widget['class'])->afterLast('\\'), $this->widgets);
+                    return ! in_array(class_basename($widget['widgetFqcn']), $this->widgets);
                 }
 
                 if ($this->onlyWidgets) {
-                    return in_array(Str::of($widget['class'])->afterLast('\\'), $this->widgets);
+                    return in_array(class_basename($widget['widgetFqcn']), $this->widgets);
                 }
 
                 return true;

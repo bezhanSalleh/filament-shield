@@ -829,7 +829,7 @@ shield:translation {locale} [--panel=] [--path=]
 
 ```bash
 --all  Generate for all discovered entities
---option=policies_and_permissions|policies|permissions|tenant_relationships Override generator mode
+--option=policies_and_permissions|policies|permissions Override generator mode
 --resource=FooResource,BarResource  Target resources (class basenames)
 --page=Dashboard,Settings           Target pages (basenames)
 --widget=StatsOverview,SalesChart   Target widgets (basenames)
