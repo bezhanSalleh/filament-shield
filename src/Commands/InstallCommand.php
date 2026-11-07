@@ -100,7 +100,13 @@ class InstallCommand extends Command implements PromptsForMissingInput
             );
         }
 
-        Process::run('php artisan shield:generate --resource=RoleResource --panel=' . $panel->getId());
+        $result = Process::run([PHP_BINARY, 'artisan', 'shield:generate', '--resource=RoleResource', '--panel=' . $panel->getId()]);
+
+        if (! $result->successful()) {
+            $this->components->error('Generating the role resource permissions failed: ' . trim($result->errorOutput() ?: $result->output()));
+
+            return Command::FAILURE;
+        }
 
         return Command::SUCCESS;
     }

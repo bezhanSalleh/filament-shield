@@ -55,7 +55,9 @@ class SetupCommand extends Command
         $this->shouldConfigureTenancy = filled($this->tenantModel);
 
         if (! Utils::isAuthProviderConfigured()) {
-            $this->components->error("Please make sure your Auth Provider model (\App\\Models\\User) uses the 'HasRoles' trait");
+            $this->components->error(sprintf("The auth provider model [%s] must use spatie's HasRoles trait (or Shield's HasGlobalRoles) before Shield can be set up.", Utils::getAuthProviderFQCN()));
+
+            return Command::FAILURE;
         }
 
         if ($this->isShieldInstalled() && ! $this->refresh) {
@@ -70,7 +72,9 @@ class SetupCommand extends Command
 
         $this->publishConfigs();
 
-        $this->configureTenancy();
+        if (! $this->configureTenancy()) {
+            return Command::INVALID;
+        }
 
         $this->manageMigrations();
 
@@ -117,15 +121,15 @@ class SetupCommand extends Command
 
         $makePanelTenantable = $this->shouldConfigureTenancy && confirm(sprintf("Would you like to make the '%s' panel tenantable?", $panel), false);
 
-        $this->runProcessSafely(sprintf('php artisan shield:install %s ', $panel) . ($makePanelTenantable ? '--tenant' : ''));
+        $this->runArtisan(array_filter(['shield:install', $panel, $makePanelTenantable ? '--tenant' : null]));
 
         if (confirm(sprintf("Would you like to run 'shield:generate' for '%s' Panel?", $panel), true)) {
-            $this->runProcessSafely('php artisan shield:generate --all --panel=' . $panel);
+            $this->runArtisan(['shield:generate', '--all', '--panel=' . $panel]);
         }
 
         if (confirm(sprintf("Would you like to run 'shield:super-admin' for '%s' Panel?", $panel), true)) {
             $this->newLine();
-            $this->runProcessSafely('php artisan shield:super-admin --panel=' . $panel);
+            $this->runArtisan(['shield:super-admin', '--panel=' . $panel]);
         }
     }
 
@@ -143,7 +147,7 @@ class SetupCommand extends Command
         return collect(config('permission.table_names', ['role_has_permissions', 'model_has_roles', 'model_has_permissions', 'roles', 'permissions']));
     }
 
-    protected function configureTenancy(): void
+    protected function configureTenancy(): bool
     {
         if (! $this->shouldConfigureTenancy && ($this->refresh || ! $this->isShieldInstalled()) && confirm('Do you want to configure Shield for multi-tenancy?', false)) {
             $this->tenantModel = text(label: 'Please provide the Team/Tenant model (e.g App\\Models\\Team)', required: true);
@@ -152,6 +156,10 @@ class SetupCommand extends Command
 
         if ($this->shouldConfigureTenancy) {
             $tenantModel = $this->getModel($this->tenantModel);
+
+            if (! $tenantModel instanceof Model) {
+                return false;
+            }
 
             $shieldConfig = Stringer::for(config_path('filament-shield.php'));
 
@@ -203,6 +211,8 @@ class SetupCommand extends Command
                     ->save();
             }
         }
+
+        return true;
     }
 
     protected function publishConfigs(): void
@@ -244,8 +254,11 @@ class SetupCommand extends Command
         ]);
 
         if ($forced) {
-            Process::quietly()
-                ->run('php artisan migrate --force');
+            $result = Process::quietly()->run([PHP_BINARY, 'artisan', 'migrate', '--force']);
+
+            if (! $result->successful()) {
+                $this->components->error('`php artisan migrate --force` failed: ' . trim($result->errorOutput()));
+            }
         } else {
             $this->{$this->callingMethod}('migrate');
         }
@@ -265,15 +278,22 @@ class SetupCommand extends Command
             : str($model)->prepend('App\\Models\\')
                 ->toString();
 
-        if (! class_exists($model) || ! (app($model) instanceof Model)) {
+        if (! class_exists($model) || ! is_subclass_of($model, Model::class)) {
             $this->components->error('Model not found: ' . $model);
-            exit();
+
+            return null;
         }
 
         return app($model);
     }
 
-    private function runProcessSafely(string $cmd): void
+    /**
+     * Run another artisan command in a fresh process, with a TTY for its
+     * prompts, and report a failure instead of carrying on silently.
+     *
+     * @param  array<int, string>  $arguments
+     */
+    private function runArtisan(array $arguments): bool
     {
         $process = Process::forever();
 
@@ -281,6 +301,12 @@ class SetupCommand extends Command
             $process->tty();
         }
 
-        $process->run($cmd);
+        $result = $process->run([PHP_BINARY, 'artisan', ...$arguments]);
+
+        if (! $result->successful()) {
+            $this->components->error(sprintf('`php artisan %s` exited with code %d.', implode(' ', $arguments), $result->exitCode()));
+        }
+
+        return $result->successful();
     }
 }
