@@ -24,6 +24,8 @@ class FilamentShield
 
     protected ?Closure $buildPermissionKeyUsing = null;
 
+    protected ?Closure $resolveEntityGuardsUsing = null;
+
     protected bool | Closure $shouldEnforcePolicies = false;
 
     protected ?array $enforcePoliciesExcept = null;
@@ -31,6 +33,19 @@ class FilamentShield
     public function buildPermissionKeyUsing(Closure $callback): static
     {
         $this->buildPermissionKeyUsing = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Override the guards an entity is reachable under. The callback receives
+     * the entity type, the entity class and the guards Shield discovered, and
+     * returns the guards to use. Register it before the catalogue is first
+     * read, in a service provider's boot method.
+     */
+    public function resolveEntityGuardsUsing(Closure $callback): static
+    {
+        $this->resolveEntityGuardsUsing = $callback;
 
         return $this;
     }

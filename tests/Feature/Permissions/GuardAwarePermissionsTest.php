@@ -182,6 +182,17 @@ describe('a panel can manage more guards of its own model', function () {
     })->throws(InvalidArgumentException::class, 'cannot manage guard [api]');
 });
 
+describe('entity guards can be resolved by the app', function () {
+    it('applies the resolver on top of what Shield discovered', function () {
+        Filament::setCurrentPanel('catalogue');
+
+        FilamentShield::resolveEntityGuardsUsing(fn (string $entityType, string $entity, array $guards): array => $entity === ArticleResource::class ? [...$guards, 'admin'] : $guards);
+
+        expect(FilamentShield::getResources()[ArticleResource::class]['guards'])->toBe(['web', 'admin'])
+            ->and(collect(FilamentShield::getPages())->first()['guards'])->toBe(['web']);
+    });
+});
+
 describe('generation creates permissions under each entity guard', function () {
     beforeEach(function () {
         config()->set('filament-shield.super_admin.enabled', false);

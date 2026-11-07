@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BezhanSalleh\FilamentShield\Concerns;
 
 use BezhanSalleh\FilamentShield\Support\Utils;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\Widgets\WidgetConfiguration;
@@ -31,7 +32,7 @@ trait HasEntityDiscovery
 
             $currentPanelGuards = Utils::getGuardsForPanel();
 
-            return $panels->reduce(function (array $guards, Panel $panel) use ($entityType, $isCentralApp, $currentPanelGuards): array {
+            $guards = $panels->reduce(function (array $guards, Panel $panel) use ($entityType, $isCentralApp, $currentPanelGuards): array {
                 $entities = match ($entityType) {
                     'resources' => $panel->getResources(),
                     'pages' => $panel->getPages(),
@@ -48,6 +49,20 @@ trait HasEntityDiscovery
 
                 return $guards;
             }, []);
+
+            if (! $this->resolveEntityGuardsUsing instanceof Closure) {
+                return $guards;
+            }
+
+            foreach ($guards as $entity => $entityGuards) {
+                $guards[$entity] = array_values((array) $this->evaluate($this->resolveEntityGuardsUsing, [
+                    'entityType' => $entityType,
+                    'entity' => $entity,
+                    'guards' => $entityGuards,
+                ]));
+            }
+
+            return $guards;
         });
     }
 
