@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BezhanSalleh\FilamentShield\Tests;
 
+use BezhanSalleh\FilamentShield\Tests\Fixtures\AdminPanelProvider;
 use BezhanSalleh\FilamentShield\Tests\Fixtures\Concerns\InteractsWithTenancy;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -13,8 +14,6 @@ use Spatie\Permission\PermissionRegistrar;
 class TenancyTestCase extends TestCase
 {
     use InteractsWithTenancy;
-
-    protected bool $withPanel = true;
 
     protected bool $withTenancy = true;
 
@@ -34,5 +33,17 @@ class TenancyTestCase extends TestCase
         parent::getEnvironmentSetUp($app);
 
         config()->set('permission.teams', true);
+    }
+
+    /**
+     * The admin fixture panel is Shield's central app; registering it here
+     * gives page tests their routes.
+     */
+    protected function getPackageProviders($app)
+    {
+        return [
+            ...parent::getPackageProviders($app),
+            AdminPanelProvider::class,
+        ];
     }
 }

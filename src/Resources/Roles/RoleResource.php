@@ -61,8 +61,16 @@ class RoleResource extends Resource
                                         modifyRuleUsing: function (Unique $rule, Get $get): Unique {
                                             $rule->where('guard_name', $get('guard_name'));
 
-                                            /** @phpstan-ignore-next-line */
-                                            return Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->id) : $rule;
+                                            if (! Utils::isTenancyEnabled()) {
+                                                return $rule;
+                                            }
+
+                                            // The central app picks the team on the form, null being global;
+                                            // a tenant panel takes it from the request and never from input.
+                                            $teamKey = Utils::getTenantModelForeignKey();
+                                            $team = static::shield()->isCentralApp() ? $get($teamKey) : Filament::getTenant()?->getKey();
+
+                                            return $team === null ? $rule->whereNull($teamKey) : $rule->where($teamKey, $team);
                                         }
                                     )
                                     ->required()

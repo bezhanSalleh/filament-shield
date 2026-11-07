@@ -29,7 +29,7 @@ class SuperAdminCommand extends Command
     public $signature = 'shield:super-admin
         {--user= : ID of user to be made super admin.}
         {--panel= : Panel ID to get the configuration from.}
-        {--tenant= : Team/Tenant ID to assign role to user.}
+        {--tenant= : Team/Tenant ID to assign the role for; omit it for a global assignment when the pivot team key is nullable.}
     ';
 
     protected static ?Closure $createSuperAdminUsing = null;
@@ -62,13 +62,13 @@ class SuperAdminCommand extends Command
         $tenantId = $this->option('tenant');
 
         if (Utils::isTenancyEnabled()) {
-            if (blank($tenantId)) {
-                $this->components->error('Please provide the team/tenant id via `--tenant` option to assign the super admin to a team/tenant.');
+            if (blank($tenantId) && ! Utils::supportsGlobalRoles()) {
+                $this->components->error('Provide the team/tenant id via `--tenant`, or allow global role assignments by making the team key on the pivot tables nullable. See the README section "Global roles across teams".');
 
                 return self::FAILURE;
             }
 
-            if (($tenantModel = Utils::getTenantModel()) && $tenantModel::query()->whereKey($tenantId)->doesntExist()) {
+            if (filled($tenantId) && ($tenantModel = Utils::getTenantModel()) && $tenantModel::query()->whereKey($tenantId)->doesntExist()) {
                 $this->components->error(sprintf('The team/tenant [%s] does not exist in [%s].', $tenantId, $tenantModel));
 
                 return self::FAILURE;
@@ -104,8 +104,10 @@ class SuperAdminCommand extends Command
         }
 
         if (Utils::isTenancyEnabled()) {
-            setPermissionsTeamId($tenantId);
-            $this->superAdminRole = Utils::createRole(tenantId: $tenantId);
+            // No tenant means a global assignment: the role has no team and
+            // the pivot row carries none, so it applies in every team.
+            setPermissionsTeamId(filled($tenantId) ? $tenantId : null);
+            $this->superAdminRole = Utils::createRole(tenantId: filled($tenantId) ? $tenantId : null);
         } else {
             $this->superAdminRole = Utils::createRole();
         }

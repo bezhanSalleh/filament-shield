@@ -10,6 +10,7 @@ use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -17,6 +18,7 @@ use RuntimeException;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
+use Spatie\Permission\Support\Config as SpatieConfig;
 use Spatie\Permission\Traits\HasRoles;
 
 class Utils
@@ -349,6 +351,25 @@ class Utils
     public static function getTenantModelForeignKey(): string
     {
         return config()->get('permission.column_names.team_foreign_key', 'team_id');
+    }
+
+    /**
+     * Whether a role can be assigned globally, to no team: teams are on and the
+     * team key on the role pivot allows null, which spatie's stock migration
+     * does not. See the README section "Global roles across teams".
+     */
+    public static function supportsGlobalRoles(): bool
+    {
+        if (! static::isTenancyEnabled()) {
+            return false;
+        }
+
+        return once(function (): bool {
+            $column = collect(Schema::getColumns(SpatieConfig::modelHasRolesTable()))
+                ->firstWhere('name', static::getTenantModelForeignKey());
+
+            return (bool) ($column['nullable'] ?? false);
+        });
     }
 
     public static function getTenantModel(): ?string

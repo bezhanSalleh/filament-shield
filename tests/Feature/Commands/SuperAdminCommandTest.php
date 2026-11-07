@@ -9,6 +9,7 @@ use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\Team;
 use Filament\Panel;
 use Filament\PanelRegistry;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -36,7 +37,7 @@ afterEach(function () {
     SuperAdminCommand::createSuperAdminUsing(null);
 });
 
-function prepareTeamColumns(): void
+function prepareTeamColumns(bool $nullablePivot = false): void
 {
     $teamFk = config('permission.column_names.team_foreign_key');
 
@@ -45,16 +46,15 @@ function prepareTeamColumns(): void
             $table->unsignedBigInteger($teamFk)->nullable()->after('id');
         }
     });
-    Schema::table('model_has_roles', function (Blueprint $table) use ($teamFk) {
-        if (! Schema::hasColumn('model_has_roles', $teamFk)) {
-            $table->unsignedBigInteger($teamFk)->default(1);
-        }
-    });
-    Schema::table('model_has_permissions', function (Blueprint $table) use ($teamFk) {
-        if (! Schema::hasColumn('model_has_permissions', $teamFk)) {
-            $table->unsignedBigInteger($teamFk)->default(1);
-        }
-    });
+    foreach (['model_has_roles', 'model_has_permissions'] as $pivot) {
+        Schema::table($pivot, function (Blueprint $table) use ($teamFk, $pivot, $nullablePivot) {
+            if (! Schema::hasColumn($pivot, $teamFk)) {
+                $nullablePivot
+                    ? $table->unsignedBigInteger($teamFk)->nullable()
+                    : $table->unsignedBigInteger($teamFk)->default(1);
+            }
+        });
+    }
 }
 
 function superAdminUserModel(): string
@@ -184,7 +184,8 @@ describe('command behavior', function () {
             ->assertSuccessful();
     });
 
-    it('fails when tenancy is enabled without --tenant option', function () {
+    it('fails when tenancy is enabled without --tenant and the pivot team key is not nullable', function () {
+        prepareTeamColumns();
         config()->set('permission.teams', true);
         app()[PermissionRegistrar::class]->teams = true;
 
@@ -196,7 +197,29 @@ describe('command behavior', function () {
         ])->assertFailed();
     });
 
+    it('assigns the super admin globally without --tenant when the pivot team key is nullable', function () {
+        prepareTeamColumns(nullablePivot: true);
+        config()->set('permission.teams', true);
+        config()->set('filament-shield.tenant_model', Team::class);
+        $registrar = app()[PermissionRegistrar::class];
+        $registrar->teams = true;
+        $registrar->forgetCachedPermissions();
+
+        $user = superAdminUserModel()::factory()->create();
+
+        $this->artisan('shield:super-admin', [
+            '--user' => $user->id,
+            '--panel' => 'admin',
+        ])->assertSuccessful();
+
+        $teamFk = config('permission.column_names.team_foreign_key');
+
+        expect(Utils::getRoleModel()::where('name', Utils::getSuperAdminName())->value($teamFk))->toBeNull()
+            ->and(DB::table('model_has_roles')->where('model_id', $user->id)->value($teamFk))->toBeNull();
+    });
+
     it('fails before creating a user when tenancy is enabled without --tenant', function () {
+        prepareTeamColumns();
         config()->set('permission.teams', true);
         app()[PermissionRegistrar::class]->teams = true;
 
