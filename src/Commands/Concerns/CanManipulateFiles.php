@@ -44,9 +44,10 @@ trait CanManipulateFiles
 
                 $methodStub = Str::of($filesystem->get($methodStubPath));
 
+                // The key lands inside a single-quoted PHP string in the policy.
                 $methodContent = $methodStub->replace(
                     ['{{ methodName }}', '{{ auth_model_name }}', '{{ auth_model_variable }}', '{{ model_name }}', '{{ model_variable }}', '{{ permission }}'],
-                    [$methodName, $replacements['auth_model_name'], $replacements['auth_model_variable'], $replacements['model_name'], $replacements['model_variable'], $replacement['permission']]
+                    [$methodName, $replacements['auth_model_name'], $replacements['auth_model_variable'], $replacements['model_name'], $replacements['model_variable'], addcslashes((string) $replacement['permission'], "'\\")]
                 );
 
                 $methods .= $methodContent . "\n";

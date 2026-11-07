@@ -153,9 +153,8 @@ class TranslationCommand extends Command implements PromptsForMissingInput
         $content .= "return [\n";
 
         foreach ($translations as $key => $label) {
-            $escapedKey = addslashes((string) $key);
-            $escapedLabel = addslashes((string) $label);
-            $content .= "    '{$escapedKey}' => '{$escapedLabel}',\n";
+            // Escape for the single-quoted strings written below; addslashes also escaped double quotes.
+            $content .= sprintf("    '%s' => '%s',\n", addcslashes((string) $key, "'\\"), addcslashes((string) $label, "'\\"));
         }
 
         $content .= "];\n";
