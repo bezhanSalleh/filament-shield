@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\CreateRole;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
 use BezhanSalleh\FilamentShield\Support\Utils;
@@ -133,4 +134,18 @@ it('selects all only within the selected guard', function () {
     expect($role->permissions->pluck('guard_name')->unique()->all())->toBe(['staff'])
         ->and($role->permissions->pluck('name')->all())->toContain('ViewAny:Ticket', 'ViewAny:Post')
         ->and($role->permissions->pluck('name')->all())->not->toContain('ViewAny:Role');
+});
+
+it('shows the guard as fixed context when only one can be granted', function () {
+    /** @var FilamentShieldPlugin $plugin */
+    $plugin = Filament::getPanel('admin')->getPlugin('filament-shield');
+    $plugin->centralApp(false)->guards([]);
+
+    livewire(CreateRole::class)
+        ->assertSchemaComponentExists('guard_name', 'form', fn (Select $select): bool => $select->isDisabled() && $select->getOptions() === ['web' => 'web'])
+        ->fillForm(['name' => 'fixed', PostResource::class => ['ViewAny:Post']])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Role::findByName('fixed', 'web')->permissions->pluck('name')->all())->toBe(['ViewAny:Post']);
 });

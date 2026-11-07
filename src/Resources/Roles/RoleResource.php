@@ -27,6 +27,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -88,7 +89,10 @@ class RoleResource extends Resource
                                     })
                                     ->default(Utils::getFilamentAuthGuard())
                                     ->required()
-                                    ->live()
+                                    // One grantable guard is fixed context: show it, do not ask.
+                                    ->disabled(fn (): bool => count(static::getGrantableGuardOptions()) === 1)
+                                    ->dehydrated()
+                                    ->live(condition: fn (): bool => count(static::getGrantableGuardOptions()) > 1)
                                     ->afterStateUpdated(fn (Livewire $livewire, Set $set) => static::toggleSelectAllViaEntities($livewire, $set)),
 
                                 Select::make(config('permission.column_names.team_foreign_key'))
@@ -128,9 +132,9 @@ class RoleResource extends Resource
                     ->color('warning')
                     ->label(__('filament-shield::filament-shield.column.guard_name')),
                 TextColumn::make('team.name')
-                    ->default('Global')
+                    ->default(fn (): string => __('filament-shield::filament-shield.column.team.global'))
                     ->badge()
-                    ->color(fn (mixed $state): string => str($state)->contains('Global') ? 'gray' : 'primary')
+                    ->color(fn (mixed $state): string => $state === __('filament-shield::filament-shield.column.team.global') ? 'gray' : 'primary')
                     ->label(__('filament-shield::filament-shield.column.team'))
                     ->searchable()
                     ->visible(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled()),
@@ -144,7 +148,14 @@ class RoleResource extends Resource
                     ->dateTime(),
             ])
             ->filters([
-                //
+                SelectFilter::make('guard_name')
+                    ->label(__('filament-shield::filament-shield.field.guard_name'))
+                    ->options(fn (): array => Utils::getGuardOptions())
+                    ->visible(fn (): bool => count(Utils::getGuardOptions()) > 1),
+                SelectFilter::make(config('permission.column_names.team_foreign_key', 'team_id'))
+                    ->label(__('filament-shield::filament-shield.field.team'))
+                    ->options(fn (): array => in_array(Utils::getTenantModel(), [null, '', '0'], true) ? [] : Utils::getTenantModel()::pluck('name', 'id')->toArray())
+                    ->visible(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled()),
             ])
             ->recordActions([
                 EditAction::make(),
