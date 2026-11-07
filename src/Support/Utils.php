@@ -164,14 +164,15 @@ class Utils
             ->toArray();
     }
 
+    /**
+     * Whether the panel already registers a RoleResource of its own, a
+     * published copy of Shield's. An exact basename match: the old substring
+     * test also matched any resource whose name merely ended that way.
+     */
     public static function isResourcePublished(Panel $panel): bool
     {
-        return str(
-            string: collect(value: $panel->getResources())
-                ->values()
-                ->join(',')
-        )
-            ->contains('\\RoleResource');
+        return collect($panel->getResources())
+            ->contains(fn (string $resource): bool => class_basename($resource) === 'RoleResource');
     }
 
     public static function getResourceSlug(): string

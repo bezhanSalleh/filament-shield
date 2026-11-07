@@ -11,18 +11,6 @@ use Illuminate\Support\Str;
 
 trait CanGeneratePolicy
 {
-    protected function generateModelName(string $name): string
-    {
-        return (string) Str::of($name)->studly()
-            ->beforeLast('Resource')
-            ->trim('/')
-            ->trim('\\')
-            ->trim(' ')
-            ->studly()
-            ->replace('/', '\\')
-            ->toString();
-    }
-
     protected function generatePolicyPath(array $entity): string
     {
         return Utils::resolvePolicyPathFor($entity['modelFqcn']);

@@ -74,21 +74,10 @@ class InstallCommand extends Command implements PromptsForMissingInput
             return Command::FAILURE;
         }
 
-        // if ($panel->hasTenancy() && $shouldSetPanelAsCentralApp) {
-        //     $this->components->warn('Cannot install Shield as `Central App` on a tenant panel!');
-        //     return Command::FAILURE;
-        // }
-
-        // if (! $panel->hasTenancy() && $shouldSetPanelAsCentralApp && blank($tenant)) {
-        //     $this->components->warn('Make sure you have at least a panel with tenancy setup first!');
-        //     return Command::INVALID;
-        // }
-
         $this->registerPlugin(
             panelPath: $panelPath,
             /** @phpstan-ignore-next-line */
             centralApp: $shouldSetPanelAsCentralApp && ! $panel->hasTenancy(),
-            tenantModelClass: $tenantModelClass
         );
 
         /** @phpstan-ignore-next-line */

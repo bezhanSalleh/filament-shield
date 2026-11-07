@@ -39,6 +39,8 @@ class SetupCommand extends Command
 
     protected bool $refresh = false;
 
+    protected ?bool $shieldInstalled = null;
+
     protected bool $shouldConfigureTenancy = false;
 
     protected ?string $tenantModel = null;
@@ -135,11 +137,9 @@ class SetupCommand extends Command
 
     protected function isShieldInstalled(): bool
     {
-        $count = $this->getTables()
-            ->filter(fn (string $table) => Schema::hasTable($table))
-            ->count();
-
-        return $count !== 0;
+        // Five schema lookups; the answer does not change within a run.
+        return $this->shieldInstalled ??= $this->getTables()
+            ->contains(fn (string $table): bool => Schema::hasTable($table));
     }
 
     protected function getTables(): Collection
@@ -181,7 +181,9 @@ class SetupCommand extends Command
 
             config()->set('permission.teams', true);
 
-            $source = __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'Support' . DIRECTORY_SEPARATOR;
+            // Templates for the app's own Role and Permission models; they
+            // declare App\Models and live outside the package autoload root.
+            $source = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'stubs' . DIRECTORY_SEPARATOR;
             $destination = app_path('Models');
 
             $this->copy($source . 'Role.php', $destination . DIRECTORY_SEPARATOR . 'Role.php');

@@ -36,19 +36,6 @@ class ShieldConfig extends Fluent
         }
     }
 
-    public static function __callStatic(mixed $name, mixed $arguments)
-    {
-        $instance = static::init();
-
-        // If the key exists as an attribute, return it
-        if (array_key_exists($name, $instance->attributes)) {
-            return $instance->attributes[$name];
-        }
-
-        // Otherwise fallback to Fluent’s magic
-        return $instance->$name(...$arguments)->isNotEmpty() ?: null;
-    }
-
     // we don't want to memoize this, because we want it to react to config changes at runtime
     public static function init(): self
     {

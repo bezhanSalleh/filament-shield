@@ -8,7 +8,7 @@ use BezhanSalleh\FilamentShield\Stringer;
 
 trait CanRegisterPlugin
 {
-    protected function registerPlugin(string $panelPath, bool $centralApp, string $tenantModelClass): void
+    protected function registerPlugin(string $panelPath, bool $centralApp): void
     {
         $stringer = Stringer::for($panelPath);
 
@@ -32,7 +32,7 @@ trait CanRegisterPlugin
                             callback: fn (Stringer $stringer): Stringer => $stringer
                                 ->indent(4)
                                 ->append($pluginsArray, $shieldPlugin)
-                                ->append($shieldPlugin, '->centralApp(' . $tenantModelClass . '),'),
+                                ->append($shieldPlugin, '->centralApp(),'),
                             default: fn (Stringer $stringer): Stringer => $stringer
                                 ->indent(4)
                                 ->append($pluginsArray, $shieldPlugin . ',')
@@ -48,7 +48,7 @@ trait CanRegisterPlugin
                                 ->append($pluginsArray, '])')
                                 ->indent(4)
                                 ->append($pluginsArray, $shieldPlugin)
-                                ->append($shieldPlugin, '->centralApp(' . $tenantModelClass . '),'),
+                                ->append($shieldPlugin, '->centralApp(),'),
                             default: fn (Stringer $stringer): Stringer => $stringer
                                 ->append($pluginsTarget, $pluginsArray, true)
                                 ->append($pluginsArray, '])')
