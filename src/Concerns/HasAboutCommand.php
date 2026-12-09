@@ -13,7 +13,7 @@ trait HasAboutCommand
 {
     public function initAboutCommand(): void
     {
-        AboutCommand::add('Shield', [
+        AboutCommand::add('Shield', static fn (): array => [
             'Auth Provider' => Utils::getAuthProviderFQCN() . '|' . static::authProviderConfigured(),
             // 'Resource' => Utils::isResourcePublished(Filament::getCurrentPanel()) ? '<fg=red;options=bold>PUBLISHED</>' : '<fg=green;options=bold>NOT PUBLISHED</>',
             // 'Resource Slug' => Utils::getResourceSlug(),
