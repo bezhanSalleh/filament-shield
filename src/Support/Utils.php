@@ -6,6 +6,7 @@ namespace BezhanSalleh\FilamentShield\Support;
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
@@ -19,12 +20,14 @@ use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
-use Spatie\Permission\Support\Config as SpatieConfig;
 use Spatie\Permission\Traits\HasRoles;
 
 class Utils
 {
     protected static ?array $psr4Cache = null;
+
+    /** @var Collection<int, string>|null */
+    protected static ?Collection $heldSuperAdminPermissions = null;
 
     public static function getConfig(): ShieldConfig
     {
@@ -168,7 +171,7 @@ class Utils
 
         return collect(static::getGuards())
             ->mapWithKeys(fn (string $guard): array => [$guard => (string) ($labels[$guard] ?? $guard)])
-            ->toArray();
+            ->all();
     }
 
     /**
@@ -351,13 +354,13 @@ class Utils
 
     public static function getRoleModel(): string
     {
-        return app(PermissionRegistrar::class)
+        return resolve(PermissionRegistrar::class)
             ->getRoleClass();
     }
 
     public static function getPermissionModel(): string
     {
-        return app(PermissionRegistrar::class)
+        return resolve(PermissionRegistrar::class)
             ->getPermissionClass();
     }
 
@@ -383,7 +386,7 @@ class Utils
         }
 
         return once(function (): bool {
-            $column = collect(Schema::getColumns(SpatieConfig::modelHasRolesTable()))
+            $column = collect(Schema::getColumns(config('permission.table_names.model_has_roles')))
                 ->firstWhere('name', static::getTenantModelForeignKey());
 
             return (bool) ($column['nullable'] ?? false);
@@ -428,6 +431,26 @@ class Utils
      * Grant the super admin role the given permissions. Only permissions that
      * exist under the role's own guard are attached; spatie rejects any other.
      */
+    /**
+     * Runs the callback with the super admin grants held back, then grants
+     * everything it asked for in one pass per guard.
+     */
+    public static function grantSuperAdminOnce(Closure $callback): mixed
+    {
+        static::$heldSuperAdminPermissions = collect();
+
+        try {
+            return $callback();
+        } finally {
+            $held = static::$heldSuperAdminPermissions;
+            static::$heldSuperAdminPermissions = null;
+
+            if ($held->isNotEmpty()) {
+                static::giveSuperAdminPermission($held);
+            }
+        }
+    }
+
     public static function giveSuperAdminPermission(string | array | Collection $permissions): void
     {
         if (! static::isSuperAdminDefinedViaGate() && static::isSuperAdminEnabled()) {
@@ -437,10 +460,16 @@ class Utils
                 ->unique()
                 ->values();
 
+            if (static::$heldSuperAdminPermissions instanceof Collection) {
+                static::$heldSuperAdminPermissions = static::$heldSuperAdminPermissions->merge($names)->unique()->values();
+
+                return;
+            }
+
             // One super admin role per guard the panel manages, and per tenant
             // when teams are on; each only receives permissions of its guard.
             $tenantModel = static::isTenancyEnabled() ? static::getTenantModel() : null;
-            $tenantIds = $tenantModel ? $tenantModel::query()->pluck(app($tenantModel)->getKeyName()) : null;
+            $tenantIds = $tenantModel ? $tenantModel::query()->pluck(resolve($tenantModel)->getKeyName()) : null;
 
             foreach (static::getGuards() as $guard) {
                 $permissions = static::getPermissionModel()::query()
@@ -457,7 +486,7 @@ class Utils
                 }
             }
 
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            resolve(PermissionRegistrar::class)->forgetCachedPermissions();
         }
     }
 
@@ -469,7 +498,7 @@ class Utils
             ->crossJoin($guards)
             ->map(fn (array $pair): string => static::createPermission($pair[0], $pair[1]))
             ->unique()
-            ->toArray();
+            ->all();
 
         static::giveSuperAdminPermission($permissions);
     }
@@ -496,7 +525,7 @@ class Utils
             $permissions = $customPermissions
                 ->map(fn (string $guard, string $name): string => static::createPermission($name, $guard))
                 ->values()
-                ->toArray();
+                ->all();
 
             static::giveSuperAdminPermission($permissions);
         }

@@ -82,7 +82,7 @@ class GenerateCommand extends Command
 
         $panel = $this->option('panel') ?: Select(
             label: 'Which panel do you want to generate permissions/policies for?',
-            options: collect(Filament::getPanels())->keys()->toArray()
+            options: collect(Filament::getPanels())->keys()->all()
         );
 
         $this->generatorOption = $this->option('option');
@@ -112,24 +112,29 @@ class GenerateCommand extends Command
             return Command::INVALID;
         }
 
-        if (filled($this->option('resource')) || $this->option('all')) {
-            $resources = $this->generateForResources($this->generatableResources());
-            $this->resourceInfo($resources->toArray());
-        }
+        Utils::grantSuperAdminOnce(function (): void {
+            if (filled($this->option('resource')) || $this->option('all')) {
+                $resources = $this->generateForResources($this->generatableResources());
+                $this->resourceInfo($resources->toArray());
+            }
 
-        if (filled($this->option('page')) || $this->option('all')) {
-            $pages = $this->generateForPages($this->generatablePages());
-            $this->pageInfo($pages->toArray());
-        }
+            if (filled($this->option('page')) || $this->option('all')) {
+                $pages = $this->generateForPages($this->generatablePages());
+                $this->pageInfo($pages->toArray());
+            }
 
-        if (filled($this->option('widget')) || $this->option('all')) {
-            $widgets = $this->generateForWidgets($this->generatableWidgets());
-            $this->widgetInfo($widgets->toArray());
-        }
+            if (filled($this->option('widget')) || $this->option('all')) {
+                $widgets = $this->generateForWidgets($this->generatableWidgets());
+                $this->widgetInfo($widgets->toArray());
+            }
 
-        if (filled($this->option('all'))) {
-            $this->generateCustomPermissions();
-        }
+            if (filled($this->option('all'))) {
+                $this->generateCustomPermissions();
+            }
+        });
+
+        collect(FilamentShield::getPermissionKeyCollisions())
+            ->each(fn (array $entities, string $key) => $this->components->warn(sprintf('Permission [%s] is shared by %s: a grant for one authorises the others. Give them keys of their own with FilamentShield::buildPermissionKeyUsing().', $key, implode(', ', $entities))));
 
         if (Filament::hasTenancy() && Utils::isTenancyEnabled() && $this->option('relationships')) {
             $this->generateRelationships(Filament::getPanel($panel));

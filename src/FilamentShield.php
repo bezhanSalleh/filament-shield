@@ -207,7 +207,7 @@ class FilamentShield
                     ],
                 ])
                 ->uniqueStrict()
-                ->toArray();
+                ->all();
         }
 
         // Pages/Widgets: single permission with prefix
@@ -228,6 +228,41 @@ class FilamentShield
             ->toArray();
     }
 
+    /**
+     * Permission keys that more than one entity resolves to under the same
+     * guard, with the entities behind each: a grant for one of them
+     * authorises the others. Resources on the same model share their keys
+     * by design and are not listed.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function getPermissionKeyCollisions(): array
+    {
+        $owners = [];
+
+        foreach ($this->getResources() ?? [] as $resource) {
+            foreach ($resource['permissions'] as $permission) {
+                foreach ($resource['guards'] as $guard) {
+                    $owners[$guard][$permission['key']][] = $resource['modelFqcn'];
+                }
+            }
+        }
+
+        foreach ([...array_values($this->getPages() ?? []), ...array_values($this->getWidgets() ?? [])] as $entity) {
+            foreach (array_keys($entity['permissions']) as $key) {
+                foreach ($entity['guards'] as $guard) {
+                    $owners[$guard][$key][] = $entity['pageFqcn'] ?? $entity['widgetFqcn'];
+                }
+            }
+        }
+
+        return collect($owners)
+            ->flatMap(fn (array $keys): array => array_map(array_unique(...), $keys))
+            ->filter(fn (array $entities): bool => count($entities) > 1)
+            ->map(fn (array $entities): array => array_values($entities))
+            ->all();
+    }
+
     public function prohibitDestructiveCommands(bool $prohibit = true): void
     {
         Commands\GenerateCommand::prohibit($prohibit);
@@ -236,6 +271,7 @@ class FilamentShield
         Commands\SeederCommand::prohibit($prohibit);
         Commands\SetupCommand::prohibit($prohibit);
         Commands\SuperAdminCommand::prohibit($prohibit);
+        Commands\TranslationCommand::prohibit($prohibit);
     }
 
     /**

@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static string defaultPermissionKeyBuilder(string $affix, string $separator, string $subject, string $case)
  * @method static array getDefaultPermissionKeys(string $entity, array|string $affixes)
  * @method static array|null getEntitiesPermissions()
+ * @method static array<string, array<int, string>> getPermissionKeyCollisions()
  * @method static void prohibitDestructiveCommands(bool $prohibit = true)
  * @method static \Illuminate\Support\Collection|null discoverEntities(string $entityType)
  * @method static \Illuminate\Support\Collection discoverResources()
