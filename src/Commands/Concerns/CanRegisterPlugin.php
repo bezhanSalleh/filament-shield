@@ -19,8 +19,8 @@ trait CanRegisterPlugin
 
         if (! $stringer->contains($shieldPlugin)) {
             $stringer
-                ->when(
-                    value: ! $stringer->contains($shieldPluginImportStatement),
+                ->unless(
+                    $stringer->contains($shieldPluginImportStatement),
                     callback: fn (Stringer $stringer): Stringer => $stringer
                         ->append('use', $shieldPluginImportStatement)
                 )

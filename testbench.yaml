@@ -35,6 +35,8 @@ workbench:
     - filament-assets
     - create-sqlite-db
     - db-wipe
-    - migrate-fresh
+    - migrate-fresh:
+        --seed: true
+        --seeder: Workbench\Database\Seeders\DatabaseSeeder
   assets:
     - laravel-assets
