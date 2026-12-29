@@ -15,7 +15,7 @@ jobs:
           ref: main
 
       - name: Update Changelog
-        uses: stefanzweifel/changelog-updater-action@f7c43fed0c8760b25199be6eae5c28fc22830ec6 # v1
+        uses: stefanzweifel/changelog-updater-action@c3660f6019ba507bbd3328a01f623b2b3f7f46ba # v1
         with:
           latest-version: ${{ github.event.release.name }}
           release-notes: ${{ github.event.release.body }}
