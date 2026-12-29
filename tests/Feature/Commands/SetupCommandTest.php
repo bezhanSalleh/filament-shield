@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use BezhanSalleh\FilamentShield\Commands\SetupCommand;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 
 describe('drop statements', function () {
@@ -76,5 +78,49 @@ describe('fresh migrations ledger', function () {
 
         expect(DB::table('migrations')->where('migration', 'like', '%create_permission_tables')->exists())
             ->toBeTrue();
+    });
+});
+
+describe('running without interaction', function () {
+    beforeEach(function () {
+        $this->command = new class extends SetupCommand
+        {
+            public array $followUps = [];
+
+            protected function isShieldInstalled(): bool
+            {
+                return false;
+            }
+
+            protected function publishConfigs(): void {}
+
+            protected function configureTenancy(): bool
+            {
+                return true;
+            }
+
+            protected function manageMigrations(): void {}
+
+            protected function promptForOtherShieldCommands(): void
+            {
+                $this->followUps[] = 'install';
+            }
+        };
+
+        $this->app->make(Kernel::class)->registerCommand($this->command);
+        Process::fake();
+    });
+
+    it('finishes the setup without the follow-up questions', function () {
+        $exitCode = $this->artisan('shield:setup', ['--no-interaction' => true])->run();
+
+        expect($exitCode)->toBe(0)
+            ->and($this->command->followUps)->toBe([]);
+    });
+
+    it('opens nothing in the browser', function () {
+        $this->artisan('shield:setup', ['--no-interaction' => true])->run();
+
+        Process::assertNothingRan();
     });
 });

@@ -84,6 +84,14 @@ class SetupCommand extends Command
             $this->components->info('Shield has been successfully setup & configured!');
         }
 
+        // Without interaction the setup ends here: the follow-up steps
+        // ask which panel to install for, which has no default.
+        if (! $this->input->isInteractive()) {
+            $this->components->info('Filament Shield🛡 is now active ✅');
+
+            return Command::SUCCESS;
+        }
+
         if (confirm("Would you like to run 'shield:install'?", true)) {
             $this->promptForOtherShieldCommands();
         }
@@ -286,7 +294,7 @@ class SetupCommand extends Command
             return null;
         }
 
-        return app($model);
+        return resolve($model);
     }
 
     /**
