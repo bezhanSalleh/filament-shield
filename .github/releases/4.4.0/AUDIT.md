@@ -53,7 +53,7 @@ Each item was first proven or disproven with a test, then fixed only where the t
 
 | # | Finding | Evidence | Outcome | Group |
 |---|---|---|---|---|
-| 1 | Dependabot action updates auto-merge into a write-token workflow | `main` unprotected; #757, #760, #763 merged by the workflow | Fixed: updates of `github_actions` wait for a maintainer | review-1 |
+| 1 | Dependabot action updates auto-merge into a write-token workflow | `main` unprotected; #757, #760, #763 merged by the workflow | 4.4.0 stopped the merge step for `github_actions` updates. Afterwards the workflow itself was removed: Dependabot here only updates actions, so it could merge nothing, yet it still ran a third-party action with a write token on `pull_request_target`. A `CODEOWNERS` entry covers `.github/` | review-1 |
 | 2 | Tenant state leaks across requests; policies lack a tenant check | Every supported spatie resets the team after each Octane operation (6.2.0 to 8.6.7); Filament scopes the role resource to the tenant; a non-member gets 404; roles held in one tenant count for nothing outside it | Guard mismatch was fixed earlier; nothing else reproduces, so no policy change | review-2 |
 | 3 | Basename permission keys collide | Same key for two models, two pages, or a page and a widget that share a class name | `FilamentShield::getPermissionKeyCollisions()` and a warning in `shield:generate`; the default key format is unchanged (changing it breaks stored permissions) | review-3 |
 | 4 | Static permission cache shared by sibling pages and widgets | Fixed by #759 before the review | Already fixed | (SharedTraitPermissionTest) |

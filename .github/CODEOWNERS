@@ -1,0 +1,3 @@
+# Changes to the workflows and to Dependabot run with this repository's
+# tokens, so they go through the maintainer.
+/.github/ @bezhanSalleh

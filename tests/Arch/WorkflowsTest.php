@@ -2,17 +2,59 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Symfony\Component\Yaml\Yaml;
 
 uses()->group('audit', 'review-1');
 
-it('never auto-merges an update to a GitHub Action', function () {
-    $workflow = Yaml::parseFile(__DIR__ . '/../../.github/workflows/dependabot-auto-merge.yml');
+function workflows(): Collection
+{
+    return collect(glob(__DIR__ . '/../../.github/workflows/*.yml'))
+        ->mapWithKeys(fn (string $path): array => [basename($path) => Yaml::parseFile($path)]);
+}
 
-    $mergeSteps = collect($workflow['jobs'])
-        ->flatMap(fn (array $job): array => $job['steps'])
-        ->filter(fn (array $step): bool => str_contains($step['run'] ?? '', 'gh pr merge'));
+function workflowTriggers(array $workflow): array
+{
+    $on = $workflow['on'] ?? $workflow[true] ?? [];
 
-    expect($mergeSteps)->not->toBeEmpty()
-        ->and($mergeSteps->every(fn (array $step): bool => str_contains($step['if'] ?? '', "package-ecosystem != 'github_actions'")))->toBeTrue();
+    return match (true) {
+        is_string($on) => [$on],
+        array_is_list($on) => $on,
+        default => array_keys($on),
+    };
+}
+
+function workflowSteps(array $workflow): Collection
+{
+    return collect($workflow['jobs'] ?? [])->flatMap(fn (array $job): array => $job['steps'] ?? []);
+}
+
+it('runs no workflow on pull_request_target, where a pull request meets a write token', function () {
+    $privileged = workflows()
+        ->filter(fn (array $workflow): bool => in_array('pull_request_target', workflowTriggers($workflow), true))
+        ->keys()
+        ->all();
+
+    expect($privileged)->toBe([]);
+});
+
+it('lets no workflow merge a pull request by itself', function () {
+    $merging = workflows()
+        ->filter(fn (array $workflow): bool => workflowSteps($workflow)->contains(
+            fn (array $step): bool => str_contains($step['run'] ?? '', 'gh pr merge') || str_contains($step['uses'] ?? '', 'automerge')
+        ))
+        ->keys()
+        ->all();
+
+    expect($merging)->toBe([]);
+});
+
+it('pins every action to a commit', function () {
+    $unpinned = workflows()
+        ->flatMap(fn (array $workflow): Collection => workflowSteps($workflow)->pluck('uses')->filter())
+        ->reject(fn (string $uses): bool => preg_match('/@[0-9a-f]{40}$/', $uses) === 1)
+        ->values()
+        ->all();
+
+    expect($unpinned)->toBe([]);
 });
