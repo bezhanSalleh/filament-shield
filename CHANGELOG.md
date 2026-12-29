@@ -2,6 +2,52 @@
 
 All notable changes to `filament-shield` will be documented in this file.
 
+## 4.4.0 - 2026-12-29
+
+### What's Changed
+
+* Add a guard select to the role form and generate permissions per guard (republish the role resource if you published it) by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Manage more guards from one panel with `guards()`, and every panel from one place with `centralApp()` by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Add `HasGlobalRoles` for roles that count in every team by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Add `--guard` to shield:super-admin by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Warn about shared permission keys in shield:generate and add `getPermissionKeyCollisions()` by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Dispatch `PermissionsGenerated` after shield:generate and add `flushCatalogue()` for tests by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Keep only the permissions that belong to a role's guard, and make role names unique per guard by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Check the panel's guard in `HasPanelShield` and the request guard in the super admin gate by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Cover shield:translation in `prohibitDestructiveCommands()` and make shield:seeder obey it by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Stop shield:setup and shield:install when a step fails, and end shield:setup --no-interaction after the migrations by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Keep permissions the current panel cannot see when a role is edited by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Work out Select All once per form load and cut queries on boot and during generation by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Read the migrations table name the way Laravel does in shield:setup (supersedes #755 by @jinbatsu) by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Build the about details only when artisan about runs (also proposed in #764 by @somegooser) by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Resolve plugin labels lazily so they never show as raw keys by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Fix shield:generate --widget, and find the panel provider wherever it lives in shield:install by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Document the Shield traits and tenancy in the README by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Test on PHP 8.5 and 8.6 with Laravel 13, and add a Testbench workbench and architecture tests by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Leave updates of GitHub Actions to a maintainer by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/769
+* Fix shared permission keys in page and widget traits (also fixes #756; see #762 by @mohammedelkarsh) by @MohannadElemary in https://github.com/bezhanSalleh/filament-shield/pull/759
+* fix: exclude actions when syncing select-all permission state by @Congminh0707 in https://github.com/bezhanSalleh/filament-shield/pull/749
+* fix: enhance RoleResource component with partial rendering by @EnthuWafi in https://github.com/bezhanSalleh/filament-shield/pull/758
+* update README for buildPermissionKeyUsing use (also #750 by @ken-tam) by @agencetwogether in https://github.com/bezhanSalleh/filament-shield/pull/751
+* feat(i18n): add Lithuanian translations by @dgvirtual in https://github.com/bezhanSalleh/filament-shield/pull/761
+* i18n: Add Bengali translation by @rabbybubun in https://github.com/bezhanSalleh/filament-shield/pull/767
+* Bump shivammathur/setup-php from 2.37.2 to 2.40.0 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/757
+* Bump stefanzweifel/git-auto-commit-action from 7.2.0 to 7.2.1 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/760
+* Bump stefanzweifel/changelog-updater-action from 1.12.0 to 1.13.3 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/763
+* Bump stefanzweifel/changelog-updater-action from 1.13.3 to 1.13.4 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/766
+* Bump stefanzweifel/git-auto-commit-action from 7.2.1 to 7.3.1 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/765
+
+### New Contributors
+
+* @Congminh0707 made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/749
+* @agencetwogether made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/751
+* @EnthuWafi made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/758
+* @MohannadElemary made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/759
+* @dgvirtual made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/761
+* @rabbybubun made their first contribution in https://github.com/bezhanSalleh/filament-shield/pull/767
+
+**Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/4.3.1...4.4.0
+
 ## 4.3.1 - 2026-07-25
 
 ### What's Changed
@@ -51,7 +97,7 @@ All notable changes to `filament-shield` will be documented in this file.
 
 * Update Indonesian Translations by @muzhawir in https://github.com/bezhanSalleh/filament-shield/pull/697
 * Add deleteAny to default policy methods by @sjwebb in https://github.com/bezhanSalleh/filament-shield/pull/707
-* Bump ramsey/composer-install from 3 to 4 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/711
+* Bump ramsey/composer-install from 3 to 4 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/711
 * Laravel 13 Support by @aligulzar729 in https://github.com/bezhanSalleh/filament-shield/pull/712
 
 ### New Contributors
@@ -67,7 +113,7 @@ All notable changes to `filament-shield` will be documented in this file.
 ### What's Changed
 
 * Add support for Filament 5.x
-* Bump dependabot/fetch-metadata from 2.4.0 to 2.5.0 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/691
+* Bump dependabot/fetch-metadata from 2.4.0 to 2.5.0 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/691
 
 **Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/4.0.4...4.1.0
 
@@ -110,9 +156,9 @@ All notable changes to `filament-shield` will be documented in this file.
 * Update transform custom permissions to use config case by @ShamarKellman in https://github.com/bezhanSalleh/filament-shield/pull/659
 * Fix: ensure selected Panel guard is respected and include guard when creating roles/permissions (fixes #647) by @LuizCristino in https://github.com/bezhanSalleh/filament-shield/pull/660
 * Update localization key in filament-shield config by @EG-Mohamed in https://github.com/bezhanSalleh/filament-shield/pull/663
-* Bump stefanzweifel/git-auto-commit-action from 6 to 7 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/664
+* Bump stefanzweifel/git-auto-commit-action from 6 to 7 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/664
 * Update Spanish Translations by @luisprmat in https://github.com/bezhanSalleh/filament-shield/pull/669
-* Bump actions/checkout from 5 to 6 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/672
+* Bump actions/checkout from 5 to 6 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/672
 * Streamline permission label resolution system by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/675
 
 ### New Contributors
@@ -131,10 +177,10 @@ All notable changes to `filament-shield` will be documented in this file.
 ### What's Changed
 
 * Includes features and fixes
-  - [Feat] Custom Permission Generation
-  - [Feat] Single Command to Prohibit Destructive Commands
-  - [Fix] `shield:seeder` command
-  - [Doc] Documenting:
+  - \[Feat\] Custom Permission Generation
+  - \[Feat\] Single Command to Prohibit Destructive Commands
+  - \[Fix\] `shield:seeder` command
+  - \[Doc\] Documenting:
     - Installation & Setup
     - Permissions and `buildPermissionKeyUsing()` documented with usage and example
     - Policies
@@ -150,8 +196,8 @@ All notable changes to `filament-shield` will be documented in this file.
 By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 * Fix SimplePage #613 by @hamrak in https://github.com/bezhanSalleh/filament-shield/pull/614
-* [Fix:Bug:WindowsOS] Resource Specific Permissions by @tszulczewski in https://github.com/bezhanSalleh/filament-shield/pull/625
-* [Fix:#629] Edit/Create when tenancy is enabled by @Wsmallnews in https://github.com/bezhanSalleh/filament-shield/pull/630
+* \[Fix:Bug:WindowsOS\] Resource Specific Permissions by @tszulczewski in https://github.com/bezhanSalleh/filament-shield/pull/625
+* \[Fix:#629\] Edit/Create when tenancy is enabled by @Wsmallnews in https://github.com/bezhanSalleh/filament-shield/pull/630
 
 ### New Contributors
 
@@ -164,7 +210,7 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 ### What's Changed
 
-* [Fix] Tenancy Part of `shield:setup` command by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/611
+* \[Fix\] Tenancy Part of `shield:setup` command by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/611
 
 **Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/4.0.0...4.0.1
 
@@ -176,9 +222,9 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 * Fixes #560 by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/572
 * Fixes artisan cache/optimize by @malzariey in https://github.com/bezhanSalleh/filament-shield/pull/559
 * Add missing CZ and SK translations (4.x) by @hamrak in https://github.com/bezhanSalleh/filament-shield/pull/574
-* Bump aglipanci/laravel-pint-action from 2.5 to 2.6 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/601
-* Bump stefanzweifel/git-auto-commit-action from 5 to 6 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/602
-* Bump actions/checkout from 4 to 5 by @dependabot[bot] in https://github.com/bezhanSalleh/filament-shield/pull/603
+* Bump aglipanci/laravel-pint-action from 2.5 to 2.6 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/601
+* Bump stefanzweifel/git-auto-commit-action from 5 to 6 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/602
+* Bump actions/checkout from 4 to 5 by @dependabot\[bot\] in https://github.com/bezhanSalleh/filament-shield/pull/603
 
 ### New Contributors
 
@@ -191,12 +237,12 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 ### What's Changed
 
 * Bump dependabot/fetch-metadata from 2.3.0 to 2.4.0 by @dependabot in https://github.com/bezhanSalleh/filament-shield/pull/540
-* [Fix] widget permissions on super admin by @Dimas-Saputra-Me in https://github.com/bezhanSalleh/filament-shield/pull/539
+* \[Fix\] widget permissions on super admin by @Dimas-Saputra-Me in https://github.com/bezhanSalleh/filament-shield/pull/539
 * Update Polish translation by @WierzbickiKrzysztof in https://github.com/bezhanSalleh/filament-shield/pull/532
 * Switch Negated Ternary in RoleResource by @alisalehi1380 in https://github.com/bezhanSalleh/filament-shield/pull/542
 * Feat: Improve custom permissions for third party packages. by @carloeusebi in https://github.com/bezhanSalleh/filament-shield/pull/547
-* [Fix] allow Resource to be part of the Filament Resource name by @haugen86 in https://github.com/bezhanSalleh/filament-shield/pull/549
-* [Fix] Commands for auto setup/installtion to be cross-os compatible by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/552
+* \[Fix\] allow Resource to be part of the Filament Resource name by @haugen86 in https://github.com/bezhanSalleh/filament-shield/pull/549
+* \[Fix\] Commands for auto setup/installtion to be cross-os compatible by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/552
 
 ### New Contributors
 
@@ -212,7 +258,7 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 ### What's Changed
 
-* [bug] Add optional Tenant to Role name unique rule by @Cyrille37 in https://github.com/bezhanSalleh/filament-shield/pull/517
+* \[bug\] Add optional Tenant to Role name unique rule by @Cyrille37 in https://github.com/bezhanSalleh/filament-shield/pull/517
 * refactor: Use dynamic policy namespace for RolePolicy registration by @arthurpar06 in https://github.com/bezhanSalleh/filament-shield/pull/518
 * Normalize filpath generation for cross-OS compatibility by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/523
 * Fix example methods on Pages Hooks docs by @eduardr10 in https://github.com/bezhanSalleh/filament-shield/pull/527
@@ -234,10 +280,10 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 * Bump dependabot/fetch-metadata from 2.2.0 to 2.3.0 by @dependabot in https://github.com/bezhanSalleh/filament-shield/pull/497
 * Bump aglipanci/laravel-pint-action from 2.4 to 2.5 by @dependabot in https://github.com/bezhanSalleh/filament-shield/pull/498
-* [Fix] Handles Widget Permission Labels through `$heading` by @mahdimirhendi in https://github.com/bezhanSalleh/filament-shield/pull/473
-* [Fix] Remove double-pluralization from `getAllResourcePermissions` by @dissto in https://github.com/bezhanSalleh/filament-shield/pull/465
+* \[Fix\] Handles Widget Permission Labels through `$heading` by @mahdimirhendi in https://github.com/bezhanSalleh/filament-shield/pull/473
+* \[Fix\] Remove double-pluralization from `getAllResourcePermissions` by @dissto in https://github.com/bezhanSalleh/filament-shield/pull/465
 * wire up checkbox column and column span config for resource by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/507
-* [Fix] tenant id type by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/508
+* \[Fix\] tenant id type by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/508
 
 ### New Contributors
 
@@ -250,7 +296,7 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 ### What's Changed
 
-* [Fix] Tenant selection visibility by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/446
+* \[Fix\] Tenant selection visibility by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/446
 
 **Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/3.3.3...3.3.4
 
@@ -339,8 +385,8 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 
 ### What's Changed
 
-* [Fix] Not generate `super_admin` role when disabled by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/381
-* [Fix] Cluster Page by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/380
+* \[Fix\] Not generate `super_admin` role when disabled by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/381
+* \[Fix\] Cluster Page by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/380
 * feat: add Polish translation by @AngryDragonite in https://github.com/bezhanSalleh/filament-shield/pull/374
 * Fixed Tab bug in chinese language by @curder in https://github.com/bezhanSalleh/filament-shield/pull/362
 * 🌐 km translations by @valpuia in https://github.com/bezhanSalleh/filament-shield/pull/356
@@ -362,10 +408,10 @@ By @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/621
 * `cluster` config
 * View permissions as is or by label using the `localizePermissionLabels(condition: false)` method
 
-> [!IMPORTANT]
-If you've previously published `RoleResource`, please republish it using `shield:publish` and when prompted; select `yes`.
-**Note:** Custom modifications to `RoleResource` may be overwritten. Ensure to manually handle any customizations after republishing by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/336
-
+> \[!IMPORTANT\]
+> If you've previously published `RoleResource`, please republish it using `shield:publish` and when prompted; select `yes`.
+> **Note:** Custom modifications to `RoleResource` may be overwritten. Ensure to manually handle any customizations after republishing by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/336
+>
 * Configure the namespace of the policy file by @igwen6w in https://github.com/bezhanSalleh/filament-shield/pull/313
 * Make cluster configurable on resource by @pelmered in https://github.com/bezhanSalleh/filament-shield/pull/328
 * Add option to shield:seeder command to only generate direct permissions by @Jacobtims in https://github.com/bezhanSalleh/filament-shield/pull/329
@@ -403,8 +449,9 @@ If you've previously published `RoleResource`, please republish it using `shield
 * Feature/performance boost by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/319
   
   > Filament `v3.2`
-  Republish `RoleResource`
-  
+  > Republish `RoleResource`
+  >
+
 * Update filament-shield.php by @noxoua in https://github.com/bezhanSalleh/filament-shield/pull/312
   
 * Add traditional chinese translation by @cssf998811 in https://github.com/bezhanSalleh/filament-shield/pull/321
@@ -435,10 +482,10 @@ If you've previously published `RoleResource`, please republish it using `shield
 
 ### What's Changed
 
-* [fix] Third-party `Widget` plugins issue by @nicko170 in https://github.com/bezhanSalleh/filament-shield/pull/284
-* [fix] Updating `ShieldSeeder` stub by @torosegon in https://github.com/bezhanSalleh/filament-shield/pull/290
-* [feature] Make policy directory configurable by @lhilton in https://github.com/bezhanSalleh/filament-shield/pull/291
-* [fix] `App\Policies\Role` doesn't exists by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/293
+* \[fix\] Third-party `Widget` plugins issue by @nicko170 in https://github.com/bezhanSalleh/filament-shield/pull/284
+* \[fix\] Updating `ShieldSeeder` stub by @torosegon in https://github.com/bezhanSalleh/filament-shield/pull/290
+* \[feature\] Make policy directory configurable by @lhilton in https://github.com/bezhanSalleh/filament-shield/pull/291
+* \[fix\] `App\Policies\Role` doesn't exists by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/pull/293
 
 ### New Contributors
 
@@ -643,7 +690,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 
 **what's changed?**
 
-- [feature] make install command runnable on production environment
+- \[feature\] make install command runnable on production environment
 
 **Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/2.4.3...2.4.4
 
@@ -1134,7 +1181,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 - 
 - 
 - 
-- - - --option[=OPTION]        Override the config generator option(policies_and_permissions,policies,permissions)
+- - - --option\[=OPTION\]        Override the config generator option(policies_and_permissions,policies,permissions)
     
   
 - - 
@@ -1387,7 +1434,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 - 
 - 
 - 
-- - - --resource[=RESOURCE]    One or many resources separated by comma (,)
+- - - --resource\[=RESOURCE\]    One or many resources separated by comma (,)
     
   
 - - 
@@ -1640,7 +1687,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 - 
 - 
 - 
-- - - --page[=PAGE]            One or many pages separated by comma (,)
+- - - --page\[=PAGE\]            One or many pages separated by comma (,)
     
   
 - - 
@@ -1893,7 +1940,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 - 
 - 
 - 
-- - - --widget[=WIDGET]        One or many widgets separated by comma (,)
+- - - --widget\[=WIDGET\]        One or many widgets separated by comma (,)
     
   
 - - 
@@ -3477,7 +3524,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 - Bump dependabot/fetch-metadata from 1.1.1 to 1.2.0 by @dependabot in https://github.com/bezhanSalleh/filament-shield/pull/19
 - Fixes issue #17 by @brunolipe-a in https://github.com/bezhanSalleh/filament-shield/pull/18
 - Add support for Turkish (tr) translation by @trk in https://github.com/bezhanSalleh/filament-shield/pull/16
-- [ar] Translate new phrases by @mohamedsabil83 in https://github.com/bezhanSalleh/filament-shield/pull/15
+- \[ar\] Translate new phrases by @mohamedsabil83 in https://github.com/bezhanSalleh/filament-shield/pull/15
 - Add spanish translations by @pathros in https://github.com/bezhanSalleh/filament-shield/pull/14
 
 ## New Contributors
@@ -3517,7 +3564,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 ## What's Changed
 
 - Laravel 9 Support
-- [FR] Translate new phrases by @jvkassi in https://github.com/bezhanSalleh/filament-shield/pull/8
+- \[FR\] Translate new phrases by @jvkassi in https://github.com/bezhanSalleh/filament-shield/pull/8
 
 **Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/v1.1.3...v1.1.4
 
@@ -3532,7 +3579,7 @@ If you've previously published `RoleResource`, please republish it using `shield
 
 - Add Brazilian Portuguese by @felipe-balloni in https://github.com/bezhanSalleh/filament-shield/pull/5
 - Fix two translations keys by @felipe-balloni in https://github.com/bezhanSalleh/filament-shield/pull/7
-- [AR] Translate new phrases by @mohamedsabil83 in https://github.com/bezhanSalleh/filament-shield/pull/6
+- \[AR\] Translate new phrases by @mohamedsabil83 in https://github.com/bezhanSalleh/filament-shield/pull/6
 - Fixed `shield:install` to generate `RolePolicy`
 
 ## New Contributors
