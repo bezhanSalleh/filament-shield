@@ -5,6 +5,7 @@ declare(strict_types=1);
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\CreateRole;
 use BezhanSalleh\FilamentShield\Resources\Roles\Pages\EditRole;
+use BezhanSalleh\FilamentShield\Resources\Roles\Pages\ListRoles;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
@@ -148,4 +149,31 @@ it('shows the guard as fixed context when only one can be granted', function () 
         ->assertHasNoFormErrors();
 
     expect(Role::findByName('fixed', 'web')->permissions->pluck('name')->all())->toBe(['ViewAny:Post']);
+});
+
+it('limits a non-central panel to the roles on its managed guards', function () {
+    /** @var FilamentShieldPlugin $plugin */
+    $plugin = Filament::getPanel('admin')->getPlugin('filament-shield');
+    $plugin->centralApp(false);
+    $web = Role::create(['name' => 'web-role', 'guard_name' => 'web']);
+    $api = Role::create(['name' => 'api-role', 'guard_name' => 'api']);
+    $staff = Role::create(['name' => 'staff-role', 'guard_name' => 'staff']);
+
+    $list = livewire(ListRoles::class);
+
+    $list->assertCanSeeTableRecords([$web, $api])
+        ->assertCanNotSeeTableRecords([$staff]);
+});
+
+it('rejects an unmanaged guard submitted to a non-central panel', function () {
+    /** @var FilamentShieldPlugin $plugin */
+    $plugin = Filament::getPanel('admin')->getPlugin('filament-shield');
+    $plugin->centralApp(false);
+
+    $page = livewire(CreateRole::class)
+        ->fillForm(['name' => 'forged-role', 'guard_name' => 'staff'])
+        ->call('create');
+
+    $page->assertHasFormErrors(['guard_name']);
+    expect(Role::where('name', 'forged-role')->exists())->toBeFalse();
 });

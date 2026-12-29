@@ -238,7 +238,7 @@ class SeederCommand extends Command
             $viaRoles = $directPermissionNames->flatten()->unique()->all();
 
             $directPermissions = collect(Utils::getPermissionModel()::get())
-                ->filter(fn (object $permission): bool => ! in_array($permission->name, $viaRoles))
+                ->reject(fn (object $permission): bool => in_array($permission->name, $viaRoles))
                 ->map(fn (object $permission): array => [
                     'name' => $permission->name,
                     'guard_name' => $permission->guard_name,
@@ -478,7 +478,7 @@ class SeederCommand extends Command
 
         return $query->get()
             ->map(fn (stdClass $row): array => (array) $row)
-            ->toArray();
+            ->all();
     }
 
     protected function getTenantPivotColumns(): array

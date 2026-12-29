@@ -545,7 +545,7 @@ Map guards to labels in the config as well; a plugin label wins over the config,
 ```
 
 #### Multiple panels
-With several panels on different guards, each panel with Shield installed manages its own guard. Roles created from a panel can only reach that panel's entities, and editing a role from a panel that cannot see some of its permissions leaves those untouched.
+With several panels on different guards, each panel with Shield installed manages its own guard. A panel lists, edits and deletes only the roles of the guards it manages; a role of another guard is not found there. Roles created from a panel can only reach that panel's entities, and editing a role from a panel that cannot see some of its permissions leaves those untouched.
 
 To manage every panel's roles from one place, mark that panel as the **central app**:
 ```php

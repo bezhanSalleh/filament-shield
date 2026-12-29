@@ -57,6 +57,7 @@ Each item was first proven or disproven with a test, then fixed only where the t
 | 2 | Tenant state leaks across requests; policies lack a tenant check | Every supported spatie resets the team after each Octane operation (6.2.0 to 8.6.7); Filament scopes the role resource to the tenant; a non-member gets 404; roles held in one tenant count for nothing outside it | Guard mismatch was fixed earlier; nothing else reproduces, so no policy change | review-2 |
 | 3 | Basename permission keys collide | Same key for two models, two pages, or a page and a widget that share a class name | `FilamentShield::getPermissionKeyCollisions()` and a warning in `shield:generate`; the default key format is unchanged (changing it breaks stored permissions) | review-3 |
 | 4 | Static permission cache shared by sibling pages and widgets | Fixed by #759 before the review | Already fixed | (SharedTraitPermissionTest) |
+| 5 | A panel reached roles of guards it does not manage (found after 4.4.0, scan of `8c65c58`) | On a panel managing `web` only: a `staff` role was listed, opened, renamed and deleted in bulk, and an own `api` role renamed to `super_admin` passed the gate on `api` | Fixed after 4.4.0: the role resource's query is limited to `Utils::getGuards()`. A forged guard on save was already refused by the select's own validation | review-5 |
 
 ## Found by running the demo app with guards and tenants
 

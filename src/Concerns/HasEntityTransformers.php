@@ -229,7 +229,7 @@ trait HasEntityTransformers
         return collect($defaultPolicyMethods)
             ->map(fn ($method): string => $this->format('camel', $method))
             ->unique()
-            ->toArray();
+            ->all();
     }
 
     protected function getWidgetInstanceFromWidgetConfiguration(string | WidgetConfiguration $widget): string

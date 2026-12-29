@@ -25,7 +25,7 @@ trait CanManipulateFiles
 
     protected function copyStubToApp(string $stub, string $targetPath, array $replacements = []): void
     {
-        $filesystem = app(Filesystem::class);
+        $filesystem = resolve(Filesystem::class);
 
         if (! $this->fileExists($stubPath = base_path(sprintf('stubs/filament-shield/%s.stub', $stub)))) {
             $stubPath = $this->getDefaultStubPath() . sprintf('/%s.stub', $stub);

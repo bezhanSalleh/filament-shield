@@ -39,7 +39,7 @@ class TranslationCommand extends Command implements PromptsForMissingInput
 
         $panel = $this->option('panel') ?: select(
             label: 'Which panel do you want to generate permission translations for?',
-            options: collect(Filament::getPanels())->keys()->toArray()
+            options: collect(Filament::getPanels())->keys()->all()
         );
 
         Filament::setCurrentPanel(Filament::getPanel($panel));
@@ -100,7 +100,7 @@ class TranslationCommand extends Command implements PromptsForMissingInput
             ->flatMap(fn (array $resource): array => array_keys($resource['permissions']))
             ->unique()
             ->values()
-            ->toArray();
+            ->all();
 
         foreach ($affixes as $affix) {
             $localizationKey = Utils::toLocalizationKey($affix);
