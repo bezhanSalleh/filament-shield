@@ -8,7 +8,7 @@ use BezhanSalleh\FilamentShield\Support\Utils;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Query\Builder;
 use RuntimeException;
-use Spatie\Permission\Support\Config;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * spatie's role and permission pivots for a model that may hold global
@@ -23,7 +23,7 @@ class TeamScopedMorphToMany extends MorphToMany
     public function newPivotQuery(): Builder
     {
         $query = parent::newPivotQuery();
-        $teamKey = Config::teamForeignKey();
+        $teamKey = resolve(PermissionRegistrar::class)->teamsKey;
 
         return getPermissionsTeamId() === null
             ? $query->whereNull($teamKey)
@@ -43,7 +43,7 @@ class TeamScopedMorphToMany extends MorphToMany
             throw new RuntimeException('A global assignment (no team) needs a nullable team key on the pivot tables; see "Global roles across teams" in the Shield README, or set a team with setPermissionsTeamId() first.');
         }
 
-        $record[Config::teamForeignKey()] = getPermissionsTeamId();
+        $record[resolve(PermissionRegistrar::class)->teamsKey] = getPermissionsTeamId();
 
         return $record;
     }

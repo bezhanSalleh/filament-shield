@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Spatie\Permission\PermissionRegistrar;
-use Spatie\Permission\Support\Config;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -24,6 +23,10 @@ use Spatie\Permission\Traits\HasRoles;
  * spatie's methods, a Filament relationship field or the relation itself,
  * stay inside the current team: a global assignment can only be taken away
  * from the global context, and work inside one team never touches another.
+ *
+ * Teams and the team key are read from the registrar and the names from the
+ * permission config, as HasRoles itself does on every spatie version Shield
+ * supports; spatie's Support\Config only exists from 7.4.
  */
 trait HasGlobalRoles
 {
@@ -32,22 +35,24 @@ trait HasGlobalRoles
     public function roles(): BelongsToMany
     {
         $relation = $this->morphToMany(
-            Config::roleModel(),
+            config('permission.models.role'),
             'model',
-            Config::modelHasRolesTable(),
-            Config::morphKey(),
-            app(PermissionRegistrar::class)->pivotRole,
+            config('permission.table_names.model_has_roles'),
+            config('permission.column_names.model_morph_key'),
+            resolve(PermissionRegistrar::class)->pivotRole,
         );
 
-        if (! Config::teamsEnabled()) {
+        $registrar = resolve(PermissionRegistrar::class);
+
+        if (! $registrar->teams) {
             return $relation;
         }
 
-        $teamsKey = Config::teamForeignKey();
+        $teamsKey = $registrar->teamsKey;
         $relation->withPivot($teamsKey);
 
-        $pivotTeam = Config::modelHasRolesTable() . '.' . $teamsKey;
-        $roleTeam = Config::rolesTable() . '.' . $teamsKey;
+        $pivotTeam = config('permission.table_names.model_has_roles') . '.' . $teamsKey;
+        $roleTeam = config('permission.table_names.roles') . '.' . $teamsKey;
 
         return $relation
             ->where(fn (Builder $query) => $query->whereNull($pivotTeam)->orWhere($pivotTeam, getPermissionsTeamId()))
@@ -57,21 +62,23 @@ trait HasGlobalRoles
     public function permissions(): BelongsToMany
     {
         $relation = $this->morphToMany(
-            Config::permissionModel(),
+            config('permission.models.permission'),
             'model',
-            Config::modelHasPermissionsTable(),
-            Config::morphKey(),
-            app(PermissionRegistrar::class)->pivotPermission,
+            config('permission.table_names.model_has_permissions'),
+            config('permission.column_names.model_morph_key'),
+            resolve(PermissionRegistrar::class)->pivotPermission,
         );
 
-        if (! Config::teamsEnabled()) {
+        $registrar = resolve(PermissionRegistrar::class);
+
+        if (! $registrar->teams) {
             return $relation;
         }
 
-        $teamsKey = Config::teamForeignKey();
+        $teamsKey = $registrar->teamsKey;
         $relation->withPivot($teamsKey);
 
-        $pivotTeam = Config::modelHasPermissionsTable() . '.' . $teamsKey;
+        $pivotTeam = config('permission.table_names.model_has_permissions') . '.' . $teamsKey;
 
         return $relation->where(fn (Builder $query) => $query->whereNull($pivotTeam)->orWhere($pivotTeam, getPermissionsTeamId()));
     }
@@ -82,7 +89,7 @@ trait HasGlobalRoles
      */
     protected function newMorphToMany(Builder $query, Model $parent, $name, $table, $foreignPivotKey, $relatedPivotKey, $parentKey, $relatedKey, $relationName = null, $inverse = false): MorphToMany
     {
-        if (Config::teamsEnabled() && in_array($table, [Config::modelHasRolesTable(), Config::modelHasPermissionsTable()], true)) {
+        if (resolve(PermissionRegistrar::class)->teams && in_array($table, [config('permission.table_names.model_has_roles'), config('permission.table_names.model_has_permissions')], true)) {
             return new TeamScopedMorphToMany($query, $parent, $name, $table, $foreignPivotKey, $relatedPivotKey, $parentKey, $relatedKey, $relationName, $inverse);
         }
 

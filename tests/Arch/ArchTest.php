@@ -27,3 +27,7 @@ arch('traits and concerns stay traits')
 arch('contracts stay interfaces')
     ->expect('BezhanSalleh\FilamentShield\Contracts')
     ->toBeInterfaces();
+
+arch('source reads the permission config directly so every supported spatie version works')
+    ->expect('BezhanSalleh\FilamentShield')
+    ->not->toUse('Spatie\Permission\Support\Config');
