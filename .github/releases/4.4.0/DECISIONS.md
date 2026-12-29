@@ -71,5 +71,26 @@ The admin panel is the central app and manages `web`, an `api` guard on the same
 ## D24. Post-feature audit: safe items applied, design changes deferred
 Two read-only audits (performance, security, optimisation; developer experience and functionality) ran after the guards work. Every behaviour-preserving finding was verified in the code and applied as its own checkpoint; the list and the deferred items that change behaviour or design are in `AUDIT.md`. Two audit suggestions were declined on the spot: shipping the nullable-pivot migration (D21 keeps it in the README) and renaming command flags (a soft break, deferred).
 
+## D25. Toolchain and test matrix
+Dev dependencies moved to the tested stack (Pest 5.5, PHPUnit 13, Testbench 11, Rector 2.9); `composer audit` is clean. CI tests PHP 8.6 and 8.5 on Laravel 13, lowest and stable. Rector 2.9 bundles rector-laravel: the three quality sets are on, the upgrade-to-installed-Laravel set is not, because the package still allows older Laravel. Two rules are skipped: class-name strings inside generator templates, and `Event::dispatch()` to `event()`.
+
+## D26. spatie/laravel-permission: `^6.0|^7.0|^8.0` stays, and the code follows spatie's own source of truth
+The global-roles code used `Spatie\Permission\Support\Config`, which exists from 7.4 only, so `shield:super-admin` crashed on 6.x and early 7.x. 6.x is the only line that supports PHP 8.2 and Laravel 11, so the constraint cannot move. Teams and the team key now come from `PermissionRegistrar` (`teams`, `teamsKey`), which is what `HasRoles` reads on every version (7.4's `Config` class resolves to the same properties); table and model names come from the permission config. An architecture test forbids the 7.4-only class. The suite passes on 6.12.0, 6.25.0, 7.2.1, 7.4.2, 8.0.0 and 8.6.7.
+
+## D27. Declared floors that Composer no longer installs
+With Composer's advisory blocking on, no Laravel 11 release installs, and PHP 8.2 cannot install any advisory-free Filament (its export dependency needs PHP 8.3). The constraints are left as they are by decision; they change nothing for anyone who can still install. On PHP 8.3 with Laravel 12, Filament 4.17, Livewire 3 and spatie 6.12 the suite passes except one test that calls a Pest 4 method.
+
+## D28. Evidence before change
+Every deferred audit item and review finding was first written as a test. A failing test led to a fix; a passing one closed the item without a change. The outcomes are in `AUDIT.md`.
+
+## D29. A role counts under the guard it belongs to
+The super admin gate and `canAccessPanel()` now name the guard: the gate uses the guard spatie resolves for the user (the request guard when the model carries it), panel access uses the panel's guard. This changes who passes for a model behind several guards: a role of one guard no longer opens another.
+
+## D30. Tenant isolation needs no policy check
+Asked by the security review, disproven by tests: Filament's tenant scope keeps the role resource inside the current tenant, a non-member gets 404 before any Shield code runs, a role created in a tenant panel is filed under that tenant whatever the input says, and roles held in one tenant are invisible on a request without a tenant. spatie resets the team after each Octane operation on every supported version.
+
+## D31. The Shield traits are starting points
+`HasPanelShield`, `HasPageShield` and `HasWidgetShield` get people running; they do not try to fit every project. `HasPanelShield` changes in one way only: it names the panel's guard. It still knows nothing about teams, and a first attempt to make it look across a user's teams at sign-in was withdrawn, because how a tenant app admits users depends on the app. Each trait carries a docblock that says what it covers, and the README tells projects with tenancy or rules of their own to write the method themselves.
+
 ## D11. Plan and decisions live in `.github/releases/4.4.0/`
 `docs/` is gitignored in this repository, so the files went under `.github/`, which is export-ignored: they never ship in the dist archive and stay in the repository for review history.

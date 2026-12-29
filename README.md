@@ -94,6 +94,10 @@ Shield adds access management to your Filament panels. It discovers your resourc
     - [Policy checks follow the request guard](#policy-checks-follow-the-request-guard)
   - [Retrieving the Permission Catalogue](#retrieving-the-permission-catalogue)
   - [Users (Assigning Roles to Users)](#users-assigning-roles-to-users)
+  - [Shield Traits](#shield-traits)
+    - [HasPanelShield](#haspanelshield)
+    - [HasPageShield](#haspageshield)
+    - [HasWidgetShield](#haswidgetshield)
   - [Shield Plugin & Resource](#shield-plugin--resource)
     - [Navigation](#navigation)
     - [Labels](#labels)
@@ -201,7 +205,7 @@ Return a `string` to use it as the permission key, or `null` to fall back to the
   - `App\Filament\Resources\Blog\Categories\CategoryResource` manages `App\Models\Blog\Category`
   - `App\Filament\Resources\Shop\Categories\CategoryResource` manages `App\Models\Shop\Category`
 
-  By default Shield generates the same permission keys for both, which collide. Prefix the subject with the resource's navigation group to keep them apart:
+  By default Shield generates the same permission keys for both, which collide. `shield:generate` warns when that happens. Prefix the subject with the resource's navigation group to keep them apart:
   ```php
   use BezhanSalleh\FilamentShield\Facades\FilamentShield;
   use Filament\Resources\Resource;
@@ -473,6 +477,8 @@ class IncomeWidget extends LineChartWidget
 }
 ```
 
+Both traits are starting points: each checks one permission. `HasPageShield` is for standalone pages only, not for resource pages. Read [Shield Traits](#shield-traits) for what each trait covers and when to write your own check.
+
 ### Custom Permissions
 Some permissions fit none of the `Resource`, `Page` or `Widget` categories, or deserve no policy method. Define them under `custom_permissions` in the config:
 ```php
@@ -517,7 +523,7 @@ For finer control use the `buildPermissionKeyUsing` closure; see [Customize perm
 spatie/laravel-permission scopes every role and permission to an auth guard, and Laravel resolves the guard of a request from its authentication. Shield keeps both facts apart: a panel authenticates through one guard, and Shield decides which guards that panel **manages** roles for. The defaults cover the usual setups; two switches cover the rest.
 
 #### One panel, one guard
-By default a panel manages its own auth guard and nothing else. Every entity it sees carries that guard, the role form's guard select has one option, and `shield:generate --panel` creates the panel's permissions under it. With `discover_all_*` on, entities from other panels join the catalogue under the **current** panel's guard, which is what the flags have always done and what a setup with the same users across several panels wants.
+By default a panel manages its own auth guard and nothing else. Every entity it sees carries that guard, the role form's guard select has one option, and `shield:generate --panel` creates the panel's permissions under it. With `discover_all_*` on, entities from every other panel join the catalogue under the **current** panel's guard. The flags answer one question: what can this panel's own users be granted? They suit several panels that share the same users and guard. They do not manage the roles of a panel on another guard; the [central app](#multiple-panels) does that.
 
 #### Several guards on one model
 Users of one panel may also hold a second guard on the same model, an `api` guard for an API console for instance. Declare the guards the panel manages on the plugin, with optional labels:
@@ -563,7 +569,9 @@ The select only lists guards that at least one catalogue permission is reachable
 Switching the guard on the role form filters everything below it: the resource sections, the page, widget and custom permission options, the tab counts and the select-all toggle. On save, Shield keeps only the permissions whose entities are reachable under the chosen guard, so a stray key from another guard never gets stored. Permissions a role already holds for entities outside the current catalogue stay untouched when you edit it. Role names stay unique per guard, and per team when tenancy is on.
 
 #### Generation and the super admin
-`shield:generate` creates each permission under every guard of its entity, and each custom permission under its own guard. Generation keeps one super admin role per managed guard, and `shield:super-admin` assigns the one of the chosen panel's guard; each only receives permissions of its own guard, since spatie refuses any other.
+`shield:generate` creates each permission under every guard of its entity, and each custom permission under its own guard. Generation keeps one super admin role per managed guard, and `shield:super-admin` assigns the one of the chosen panel's guard; pass `--guard=api` for another guard the panel manages. Each only receives permissions of its own guard, since spatie refuses any other.
+
+A super admin counts only under the guard a request is checked under: the super admin of `api` is not one on `web`. The same holds when you intercept the gate with `super_admin.define_via_gate`.
 
 #### Policy checks follow the request guard
 Policies call `$user->can('ViewAny:Post')` without naming a guard. spatie resolves the guard from the model, preferring `auth.defaults.guard` when the model carries it, and Laravel's and Filament's authenticate middleware set that default to the guard that authenticated the request. Inside the panel the check reads the `web` rows, on an `auth:api` route the same user's `api` rows, with no `$guard_name` on the model. Outside an authenticated request, in a queued job or a console command, the configured default applies; name the guard there, `$user->hasPermissionTo('Api:Export', 'api')`, or declare `$guard_name` on the model. Sanctum's guard registers without a provider, so token requests resolve to `web`.
@@ -602,6 +610,8 @@ foreach (FilamentShield::getEntitiesPermissions() as $key) {
 or the reverse: audit drift by diffing the catalogue against your database or an [externally managed store](#externally-managed-permissions).
 
 When you need more than keys, such as labels or the entity-to-permission grouping, use the granular getters: `FilamentShield::getResources()`, `getPages()`, `getWidgets()` and `getCustomPermissions()` each return their entities keyed by class, with a `permissions` array of `key => label` pairs and a `guards` array.
+
+`FilamentShield::getPermissionKeyCollisions()` returns the keys that more than one entity resolves to under the same guard, each with the entities behind it. Resources on the same model share their keys by design and are not listed.
 
 > **Note:** before v4.3.1 this method returned page and widget *class names* in place of their permission keys. If you rely on it, require at least that version.
 
@@ -645,6 +655,107 @@ The [Filament Docs](https://filamentphp.com/docs/4.x/forms/overview) describe bo
 
 - [Select](https://filamentphp.com/docs/4.x/forms/select)
 - [CheckboxList](https://filamentphp.com/docs/4.x/forms/checkbox-list)
+
+### Shield Traits
+Shield ships three small traits. Each one is a **starting point** for the common case, so you can get going fast. None of them tries to fit every project. Read what a trait covers before you rely on it.
+
+| Trait | Put it on | What it checks | What it does not cover |
+|---|---|---|---|
+| `HasPanelShield` | your user model | the super admin or panel user role, on the panel's guard | teams and tenancy; access rules of your own |
+| `HasPageShield` | a standalone page | the page's permission | resource pages; a page with more than one rule |
+| `HasWidgetShield` | a widget | the widget's permission | a widget with more than one rule |
+
+When your project needs something a trait does not cover, leave the trait out and write the method yourself. That is the intended path, not a workaround.
+
+#### HasPanelShield
+Filament asks your user model's `canAccessPanel()` whether a user may enter a panel. Add the trait to answer it with roles:
+```php
+use BezhanSalleh\FilamentShield\Traits\HasPanelShield;
+use Filament\Models\Contracts\FilamentUser;
+use Spatie\Permission\Traits\HasRoles;
+
+class User extends Authenticatable implements FilamentUser
+{
+    use HasPanelShield;
+    use HasRoles;
+}
+```
+How it works:
+- It lets a user into a panel when they hold the super admin role or the panel user role **on that panel's guard**. A role on one guard does not open a panel on another.
+- It creates the panel user role and gives it to every user created outside the console.
+- It takes the panel user role away when the user is deleted.
+
+Rename the role or switch it off in the config:
+```php
+'panel_user' => [
+    'enabled' => true,
+    'name' => 'panel_user',
+],
+```
+
+Where it stops: the trait knows nothing about teams. Filament calls `canAccessPanel()` at sign-in, before `SyncShieldTenant` has set the team. At that moment spatie only sees roles assigned with no team, and the panel user role has no team to be saved under. So with tenancy, or with rules of your own, write the method yourself:
+```php
+use Filament\Panel;
+
+public function canAccessPanel(Panel $panel): bool
+{
+    return $panel->hasTenancy()
+        ? $this->teams()->exists()
+        : $this->hasRole('super_admin', $panel->getAuthGuard());
+}
+```
+spatie's documentation covers a super admin who spans every team; [Global roles across teams](#global-roles-across-teams) shows how Shield supports it.
+
+#### HasPageShield
+Add it to a **standalone page**, one that extends `Filament\Pages\Page`:
+```php
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
+use Filament\Pages\Page;
+
+class Reports extends Page
+{
+    use HasPageShield;
+}
+```
+How it works:
+- It allows the page when the signed-in user holds the page's permission, `View:Reports` here.
+- It hides the page from the navigation when the user does not.
+- When the page has no permission in the catalogue, or nobody is signed in, Filament's own check decides.
+
+Where it stops:
+- **Do not put it on resource pages** (list, create, edit, view, or your own pages of a resource). Filament gives their `canAccess()` a parameter that the trait's method does not take, so PHP rejects the class. The resource's policy already decides who reaches those pages.
+- It checks one permission and nothing else. A page that everyone may open with only parts of it restricted, or a page with a second condition, needs its own method:
+```php
+public static function canAccess(): bool
+{
+    $user = Filament::auth()->user();
+
+    return $user->can('View:Reports') && $user->department === 'finance';
+}
+```
+
+#### HasWidgetShield
+Add it to a widget:
+```php
+use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
+use Filament\Widgets\ChartWidget;
+
+class RevenueChart extends ChartWidget
+{
+    use HasWidgetShield;
+}
+```
+How it works:
+- It renders the widget when the signed-in user holds the widget's permission, `View:RevenueChart` here.
+- When the widget has no permission in the catalogue, or nobody is signed in, Filament's own check decides.
+
+Where it stops: it checks one permission and nothing else. A widget with a rule of its own writes its own `canView()`:
+```php
+public static function canView(): bool
+{
+    return Filament::auth()->user()->can('View:RevenueChart') && now()->isWeekday();
+}
+```
 
 ### Shield Plugin & Resource
 The plugin exposes methods to customize the role resource without publishing it.
@@ -697,6 +808,20 @@ FilamentShieldPlugin::make()
 ```
 
 #### Tenancy
+Shield follows spatie's teams. Set it up with your tenant model:
+```bash
+php artisan shield:setup --tenant='App\Models\Team'
+php artisan shield:install app --tenant
+php artisan shield:generate --all --panel=app --relationships
+```
+- `shield:setup --tenant` turns spatie's teams on, stores the tenant model in the config and publishes a `Role` and a `Permission` model to your app.
+- `shield:install {panel} --tenant` registers the plugin on the panel and adds the `SyncShieldTenant` middleware to the panel's tenant middleware.
+- `--relationships` adds the tenant relationships Filament needs to the models of the panel's resources, the role model included.
+
+On each tenant request `SyncShieldTenant` sets spatie's team to the current tenant, so roles and permissions are read for that tenant. Inside a tenant panel the role resource lists and edits that tenant's roles only, and a role created there belongs to that tenant.
+
+For who may enter a panel when tenancy is on, see [HasPanelShield](#haspanelshield).
+
 Customize the tenancy behaviour of the `RoleResource` with:
 
 ```php
@@ -708,6 +833,8 @@ FilamentShieldPlugin::make()
 
 #### Global roles across teams
 spatie scopes **assignments** to a team: `model_has_roles` and `model_has_permissions` carry the team key, it is `NOT NULL` and part of the primary key, and `assignRole()` writes the current team into it. A role with no team is global and can be assigned in any team, but it is still assigned per team. A super admin who spans every team, and a [central app](#multiple-panels) that has no team of its own, need assignments with **no** team.
+
+A central panel that manages the tenants and its own roles therefore needs two things: the migration below and the `HasGlobalRoles` trait. Shield does not ship the migration; add it to your app.
 
 Allow that with a migration of your own. It makes the pivot team keys nullable and replaces the primary keys they were part of with unique indexes, and it leaves existing rows as they are:
 ```php
@@ -804,6 +931,7 @@ use BezhanSalleh\FilamentShield\Commands;
         Commands\SetupCommand::prohibit($this->app->isProduction());
         Commands\SeederCommand::prohibit($this->app->isProduction());
         Commands\SuperAdminCommand::prohibit($this->app->isProduction());
+        Commands\TranslationCommand::prohibit($this->app->isProduction());
         // or prohibit the above commands all at once
         FilamentShield::prohibitDestructiveCommands($this->app->isProduction());
     }
@@ -818,14 +946,18 @@ shield:install {panel} [--tenant]
 
 shield:generate [--all] [--option=] [--resource=] [--page=] [--widget=] [--exclude] [--ignore-existing-policies] [--panel=] [--relationships]
 
-shield:super-admin [--user=] [--panel=] [--tenant=]
+shield:super-admin [--user=] [--panel=] [--guard=] [--tenant=]
 
-shield:seeder [--generate] [--option=permissions_via_roles|direct_permissions] [--force]
+shield:seeder [--generate] [--option=permissions_via_roles|direct_permissions] [--with-users] [--all] [--include-passwords] [--generate-passwords=] [--force]
 
 shield:publish --panel={panel} [--cluster=] [--nested] [--force]
 
 shield:translation {locale} [--panel=] [--path=]
 ```
+
+- `shield:setup --no-interaction` stops after the migrations. Run `shield:install`, `shield:generate` and `shield:super-admin` yourself.
+- `shield:install` edits the provider that registers the panel, wherever it lives in your app.
+- `shield:generate` dispatches a `PermissionsGenerated` event when it finishes, with the panel, the option and the counts.
 
 #### Generate Command Options (recap)
 
