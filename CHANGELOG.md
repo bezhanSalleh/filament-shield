@@ -2,6 +2,15 @@
 
 All notable changes to `filament-shield` will be documented in this file.
 
+## 4.4.1 - 2026-12-29
+
+### What's Changed
+
+* Limit the role resource to the guards the panel manages: a panel could list, edit and delete the roles of another guard (republish the role resource if you published it) by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/commit/6f99ab320bd8f2d045a5b11ae6ed803439acf4f3
+* Remove the Dependabot auto-merge workflow by @bezhanSalleh in https://github.com/bezhanSalleh/filament-shield/commit/8ee51999a9d8489e65c8df02722e505fef2fb740
+
+**Full Changelog**: https://github.com/bezhanSalleh/filament-shield/compare/4.4.0...4.4.1
+
 ## 4.4.0 - 2026-12-29
 
 ### What's Changed
