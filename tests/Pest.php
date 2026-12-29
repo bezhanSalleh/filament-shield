@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use BezhanSalleh\FilamentShield\Tests\Fixtures\Models\User;
 use BezhanSalleh\FilamentShield\Tests\TenancyTestCase;
+use BezhanSalleh\FilamentShield\Tests\TenantPanelTestCase;
 use BezhanSalleh\FilamentShield\Tests\TestCase;
+use BezhanSalleh\FilamentShield\Tests\WorkbenchTestCase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -27,10 +30,15 @@ uses(TenancyTestCase::class)
 
 // TestCase for everything else
 uses(TestCase::class)->in(
+    'Arch',
     'Feature',
-    'Unit',
     'Plugin',
 );
+
+// WorkbenchTestCase boots the workbench app, so page and form tests get real panel routes
+uses(WorkbenchTestCase::class)->in('Workbench');
+
+uses(TenantPanelTestCase::class)->in('TenantPanel');
 
 /*
 |--------------------------------------------------------------------------
@@ -95,4 +103,11 @@ function declareAppPolicy(string $policy): void
     }
 
     PHP);
+}
+
+function bootUserModelOutsideTheConsole(): void
+{
+    (new ReflectionProperty(app(), 'isRunningInConsole'))->setValue(app(), false);
+
+    User::clearBootedModels();
 }

@@ -11,18 +11,6 @@ use Illuminate\Support\Str;
 
 trait CanGeneratePolicy
 {
-    protected function generateModelName(string $name): string
-    {
-        return (string) Str::of($name)->studly()
-            ->beforeLast('Resource')
-            ->trim('/')
-            ->trim('\\')
-            ->trim(' ')
-            ->studly()
-            ->replace('/', '\\')
-            ->toString();
-    }
-
     protected function generatePolicyPath(array $entity): string
     {
         return Utils::resolvePolicyPathFor($entity['modelFqcn']);
@@ -34,9 +22,11 @@ trait CanGeneratePolicy
         $policyConfig = Utils::getConfig()->policies;
         $singleParameterMethods = $policyConfig->single_parameter_methods ?? [];
 
+        $isAuthenticatable = is_a($entity['modelFqcn'], Authenticatable::class, true);
+
         foreach (FilamentShield::getResourcePolicyActionsWithPermissions($entity['resourceFqcn']) as $method => $permission) {
             $stubVariables[$method] = [
-                'stub' => resolve($entity['modelFqcn']) instanceof Authenticatable ? 'SingleParamMethod' : (in_array($method, $singleParameterMethods) ? 'SingleParamMethod' : 'MultiParamMethod'),
+                'stub' => $isAuthenticatable || in_array($method, $singleParameterMethods) ? 'SingleParamMethod' : 'MultiParamMethod',
                 'permission' => $permission,
             ];
         }

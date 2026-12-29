@@ -7,6 +7,7 @@ namespace BezhanSalleh\FilamentShield\Commands;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanGeneratePolicy;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanGenerateRelationshipsForTenancy;
 use BezhanSalleh\FilamentShield\Commands\Concerns\CanManipulateFiles;
+use BezhanSalleh\FilamentShield\Events\PermissionsGenerated;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Facades\Filament;
@@ -33,13 +34,13 @@ class GenerateCommand extends Command
     /** @var string */
     public $signature = 'shield:generate
         {--all : Generate permissions/policies for all entities }
-        {--option= : Override the config generator option(<fg=green;options=bold>policies_and_permissions,policies,permissions and tenant_relationships</>)}
+        {--option= : Override the config generator option(<fg=green;options=bold>policies_and_permissions,policies,permissions</>)}
         {--resource= : One or many resources separated by comma (,) }
         {--page= : One or many pages separated by comma (,) }
         {--widget= : One or many widgets separated by comma (,) }
         {--exclude : Exclude the given entities during generation }
         {--ignore-existing-policies : Ignore generating policies that already exist }
-        {--panel= : Panel ID to get the components(resources, pages, widgets)}
+        {--panel= : Panel whose entities and guard to generate for; the central app generates every panel under their guards.}
         {--relationships : Generate relationships for the given panel, only works if the panel has tenancy enabled}
     ';
 
@@ -81,7 +82,7 @@ class GenerateCommand extends Command
 
         $panel = $this->option('panel') ?: Select(
             label: 'Which panel do you want to generate permissions/policies for?',
-            options: collect(Filament::getPanels())->keys()->toArray()
+            options: collect(Filament::getPanels())->keys()->all()
         );
 
         $this->generatorOption = $this->option('option');
@@ -111,29 +112,36 @@ class GenerateCommand extends Command
             return Command::INVALID;
         }
 
-        if (filled($this->option('resource')) || $this->option('all')) {
-            $resources = $this->generateForResources($this->generatableResources());
-            $this->resourceInfo($resources->toArray());
-        }
+        Utils::grantSuperAdminOnce(function (): void {
+            if (filled($this->option('resource')) || $this->option('all')) {
+                $resources = $this->generateForResources($this->generatableResources());
+                $this->resourceInfo($resources->toArray());
+            }
 
-        if (filled($this->option('page')) || $this->option('all')) {
-            $pages = $this->generateForPages($this->generatablePages());
-            $this->pageInfo($pages->toArray());
-        }
+            if (filled($this->option('page')) || $this->option('all')) {
+                $pages = $this->generateForPages($this->generatablePages());
+                $this->pageInfo($pages->toArray());
+            }
 
-        if (filled($this->option('widget')) || $this->option('all')) {
-            $widgets = $this->generateForWidgets($this->generatableWidgets());
-            $this->widgetInfo($widgets->toArray());
-        }
+            if (filled($this->option('widget')) || $this->option('all')) {
+                $widgets = $this->generateForWidgets($this->generatableWidgets());
+                $this->widgetInfo($widgets->toArray());
+            }
 
-        if (filled($this->option('all'))) {
-            $this->generateCustomPermissions();
-        }
+            if (filled($this->option('all'))) {
+                $this->generateCustomPermissions();
+            }
+        });
+
+        collect(FilamentShield::getPermissionKeyCollisions())
+            ->each(fn (array $entities, string $key) => $this->components->warn(sprintf('Permission [%s] is shared by %s: a grant for one authorises the others. Give them keys of their own with FilamentShield::buildPermissionKeyUsing().', $key, implode(', ', $entities))));
 
         if (Filament::hasTenancy() && Utils::isTenancyEnabled() && $this->option('relationships')) {
             $this->generateRelationships(Filament::getPanel($panel));
             $this->components->info('Successfully generated relationships for the given panel.');
         }
+
+        PermissionsGenerated::dispatch((string) $panel, (string) $this->generatorOption, $this->counts);
 
         $this->newLine();
 
@@ -147,7 +155,7 @@ class GenerateCommand extends Command
 
     protected static function getPolicyStub(string $model): string
     {
-        if (resolve($model) instanceof Authenticatable) {
+        if (is_a($model, Authenticatable::class, true)) {
             return 'AuthenticatablePolicy';
         }
 
@@ -174,11 +182,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getResources())
             ->filter(function (array $resource): bool {
                 if ($this->excludeResources) {
-                    return ! in_array(Str::of($resource['resourceFqcn'])->afterLast('\\'), $this->resources);
+                    return ! in_array(class_basename($resource['resourceFqcn']), $this->resources);
                 }
 
                 if ($this->onlyResources) {
-                    return in_array(Str::of($resource['resourceFqcn'])->afterLast('\\'), $this->resources);
+                    return in_array(class_basename($resource['resourceFqcn']), $this->resources);
                 }
 
                 return true;
@@ -191,11 +199,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getPages())
             ->filter(function (array $page): bool {
                 if ($this->excludePages) {
-                    return ! in_array(Str::of($page['pageFqcn'])->afterLast('\\'), $this->pages);
+                    return ! in_array(class_basename($page['pageFqcn']), $this->pages);
                 }
 
                 if ($this->onlyPages) {
-                    return in_array(Str::of($page['pageFqcn'])->afterLast('\\'), $this->pages);
+                    return in_array(class_basename($page['pageFqcn']), $this->pages);
                 }
 
                 return true;
@@ -208,11 +216,11 @@ class GenerateCommand extends Command
         return collect(FilamentShield::getWidgets())
             ->filter(function (array $widget): bool {
                 if ($this->excludeWidgets) {
-                    return ! in_array(Str::of($widget['class'])->afterLast('\\'), $this->widgets);
+                    return ! in_array(class_basename($widget['widgetFqcn']), $this->widgets);
                 }
 
                 if ($this->onlyWidgets) {
-                    return in_array(Str::of($widget['class'])->afterLast('\\'), $this->widgets);
+                    return in_array(class_basename($widget['widgetFqcn']), $this->widgets);
                 }
 
                 return true;
@@ -286,7 +294,7 @@ class GenerateCommand extends Command
             ->values()
             ->each(function (array $page): void {
                 if (in_array($this->generatorOption, ['permissions', 'policies_and_permissions'], true)) {
-                    Utils::generateForPageOrWidget(array_key_first($page['permissions']));
+                    Utils::generateForPageOrWidget(array_key_first($page['permissions']), $page['guards'] ?? []);
                 }
             });
     }
@@ -297,7 +305,7 @@ class GenerateCommand extends Command
             ->values()
             ->each(function (array $widget): void {
                 if (in_array($this->generatorOption, ['permissions', 'policies_and_permissions'], true)) {
-                    Utils::generateForPageOrWidget(array_key_first($widget['permissions']));
+                    Utils::generateForPageOrWidget(array_key_first($widget['permissions']), $widget['guards'] ?? []);
                 }
             });
     }
@@ -308,6 +316,12 @@ class GenerateCommand extends Command
             Utils::generateForExtraPermissions();
             $generated = collect(FilamentShield::getCustomPermissions())->keys();
             $this->counts['permissions'] += count($generated);
+
+            $managedGuards = Utils::getGuards();
+
+            collect(FilamentShield::getCustomPermissionGuards())
+                ->reject(fn (string $guard): bool => in_array($guard, $managedGuards, true))
+                ->each(fn (string $guard, string $permission) => $this->components->warn(sprintf('Custom permission [%s] is under guard [%s], which no panel manages; it will not appear on the role form. See FilamentShieldPlugin::guards().', $permission, $guard)));
 
             if ($this->option('verbose') && $generated->isNotEmpty()) {
                 $this->table(

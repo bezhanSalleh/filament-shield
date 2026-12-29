@@ -22,12 +22,17 @@ use Filament\Panel;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
+use Livewire\Component as Livewire;
 use Override;
 
 class RoleResource extends Resource
@@ -53,17 +58,42 @@ class RoleResource extends Resource
                                 TextInput::make('name')
                                     ->label(__('filament-shield::filament-shield.field.name'))
                                     ->unique(
-                                        ignoreRecord: true, /** @phpstan-ignore-next-line */
-                                        modifyRuleUsing: fn (Unique $rule): Unique => Utils::isTenancyEnabled() ? $rule->where(Utils::getTenantModelForeignKey(), Filament::getTenant()?->id) : $rule
+                                        ignoreRecord: true,
+                                        modifyRuleUsing: function (Unique $rule, Get $get): Unique {
+                                            $rule->where('guard_name', $get('guard_name'));
+
+                                            if (! Utils::isTenancyEnabled()) {
+                                                return $rule;
+                                            }
+
+                                            // The central app picks the team on the form, null being global;
+                                            // a tenant panel takes it from the request and never from input.
+                                            $teamKey = Utils::getTenantModelForeignKey();
+                                            $team = static::shield()->isCentralApp() ? $get($teamKey) : Filament::getTenant()?->getKey();
+
+                                            return $team === null ? $rule->whereNull($teamKey) : $rule->where($teamKey, $team);
+                                        }
                                     )
                                     ->required()
                                     ->maxLength(255),
 
-                                TextInput::make('guard_name')
+                                Select::make('guard_name')
                                     ->label(__('filament-shield::filament-shield.field.guard_name'))
+                                    ->options(function (?Model $record): array {
+                                        $options = static::getGrantableGuardOptions();
+                                        $current = $record?->getAttribute('guard_name');
+
+                                        return filled($current) && ! array_key_exists($current, $options)
+                                            ? [$current => $current] + $options
+                                            : $options;
+                                    })
                                     ->default(Utils::getFilamentAuthGuard())
-                                    ->nullable()
-                                    ->maxLength(255),
+                                    ->required()
+                                    // One grantable guard is fixed context: show it, do not ask.
+                                    ->disabled(fn (): bool => count(static::getGrantableGuardOptions()) === 1)
+                                    ->dehydrated()
+                                    ->live(condition: fn (): bool => count(static::getGrantableGuardOptions()) > 1)
+                                    ->afterStateUpdated(fn (Livewire $livewire, Set $set) => static::toggleSelectAllViaEntities($livewire, $set)),
 
                                 Select::make(config('permission.column_names.team_foreign_key'))
                                     ->label(__('filament-shield::filament-shield.field.team'))
@@ -102,9 +132,9 @@ class RoleResource extends Resource
                     ->color('warning')
                     ->label(__('filament-shield::filament-shield.column.guard_name')),
                 TextColumn::make('team.name')
-                    ->default('Global')
+                    ->default(fn (): string => __('filament-shield::filament-shield.column.team.global'))
                     ->badge()
-                    ->color(fn (mixed $state): string => str($state)->contains('Global') ? 'gray' : 'primary')
+                    ->color(fn (mixed $state): string => $state === __('filament-shield::filament-shield.column.team.global') ? 'gray' : 'primary')
                     ->label(__('filament-shield::filament-shield.column.team'))
                     ->searchable()
                     ->visible(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled()),
@@ -118,7 +148,14 @@ class RoleResource extends Resource
                     ->dateTime(),
             ])
             ->filters([
-                //
+                SelectFilter::make('guard_name')
+                    ->label(__('filament-shield::filament-shield.field.guard_name'))
+                    ->options(fn (): array => Utils::getGuardOptions())
+                    ->visible(fn (): bool => count(Utils::getGuardOptions()) > 1),
+                SelectFilter::make(config('permission.column_names.team_foreign_key', 'team_id'))
+                    ->label(__('filament-shield::filament-shield.field.team'))
+                    ->options(fn (): array => in_array(Utils::getTenantModel(), [null, '', '0'], true) ? [] : Utils::getTenantModel()::pluck('name', 'id')->toArray())
+                    ->visible(fn (): bool => static::shield()->isCentralApp() && Utils::isTenancyEnabled()),
             ])
             ->recordActions([
                 EditAction::make(),

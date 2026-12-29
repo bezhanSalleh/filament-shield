@@ -41,7 +41,7 @@ class Stringer
         // Normalize file path for cross-OS compatibility
         $filePath = static::normalizePath($filePath);
 
-        return app(static::class, ['filePath' => $filePath]);
+        return resolve(static::class, ['filePath' => $filePath]);
     }
 
     public function prepend(string $needle, string $contentToPrepend, bool $beforeBlock = false): static
@@ -134,15 +134,15 @@ class Stringer
                 : $indentation . trim($contentToAppend);
             $this->addNewLine = false;
             // Reset flag
-            // If the closing parenthesis has a semicolon, move it to a new line with indentation
+            // A semicolon right after the closing parenthesis moves to a line of
+            // its own, so the new content lands between the block and the semicolon.
             if ($this->content[$closingParenPos + 1] === ';') {
                 $this->content = substr_replace(
                     $this->content,
-                    "\n" . $indentation . ';',
+                    "\n" . $lineInfo['indentation'] . ';',
                     $closingParenPos + 1,
-                    0
+                    1
                 );
-                $closingParenPos += strlen("\n" . $indentation . ';'); // Adjust closing position
             }
 
             // Insert the formatted replacement after the closing parenthesis

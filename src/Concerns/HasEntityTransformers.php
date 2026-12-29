@@ -7,19 +7,23 @@ namespace BezhanSalleh\FilamentShield\Concerns;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Closure;
 use Filament\Widgets\WidgetConfiguration;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 trait HasEntityTransformers
 {
     public function transformResources(): ?array
     {
+        $excluded = Utils::getConfig()->resources->exclude;
+
         return $this->discoverResources()
-            ->reject(fn (string $resource): bool => in_array($resource, Utils::getConfig()->resources->exclude))
+            ->reject(fn (string $resource): bool => in_array($resource, $excluded))
             ->mapWithKeys(fn (string $resource): array => [
                 $resource => [
                     'resourceFqcn' => $resource,
                     'model' => class_basename($resource::getModel()),
                     'modelFqcn' => str($resource::getModel())->toString(),
+                    'guards' => $this->guardsFor('resources', $resource),
                     'permissions' => $this->getDefaultPermissionKeys($resource, $this->getDefaultPolicyMethodsOrFor($resource)),
                 ],
             ])
@@ -29,25 +33,23 @@ trait HasEntityTransformers
 
     public function transformPages(): ?array
     {
-        $clusters = $this->discoverPages()
+        $config = Utils::getConfig()->pages;
+        $pages = $this->discoverPages();
+
+        $clusters = $pages
             ->map(fn (string $page): ?string => $page::getCluster())
             ->reject(fn (mixed $cluster): bool => is_null($cluster))
             ->unique()
             ->values()
             ->toArray();
 
-        return $this->discoverPages()
-            ->reject(function (string $page) use ($clusters): bool {
-                if (in_array($page, $clusters)) {
-                    return true;
-                }
-
-                return in_array($page, Utils::getConfig()->pages->exclude);
-            })
+        return $pages
+            ->reject(fn (string $page): bool => in_array($page, $clusters) || in_array($page, $config->exclude))
             ->mapWithKeys(fn (string $page): array => [
                 $page => [
                     'pageFqcn' => $page,
-                    'permissions' => $this->getDefaultPermissionKeys($page, Utils::getConfig()->pages->prefix),
+                    'guards' => $this->guardsFor('pages', $page),
+                    'permissions' => $this->getDefaultPermissionKeys($page, $config->prefix),
                 ],
             ])
             ->toArray();
@@ -55,17 +57,24 @@ trait HasEntityTransformers
 
     public function transformWidgets(): ?array
     {
+        $config = Utils::getConfig()->widgets;
+
         return $this->discoverWidgets()
             ->reject(fn (string | WidgetConfiguration $widget): bool => in_array(
                 needle: $this->getWidgetInstanceFromWidgetConfiguration($widget),
-                haystack: Utils::getConfig()->widgets->exclude
+                haystack: $config->exclude
             ))
-            ->mapWithKeys(fn (string | WidgetConfiguration $widget): array => [
-                $widget => [
-                    'widgetFqcn' => $this->getWidgetInstanceFromWidgetConfiguration($widget),
-                    'permissions' => $this->getDefaultPermissionKeys($widget, Utils::getConfig()->widgets->prefix),
-                ],
-            ])
+            ->mapWithKeys(function (string | WidgetConfiguration $widget) use ($config): array {
+                $widgetFqcn = $this->getWidgetInstanceFromWidgetConfiguration($widget);
+
+                return [
+                    $widget => [
+                        'widgetFqcn' => $widgetFqcn,
+                        'guards' => $this->guardsFor('widgets', $widgetFqcn),
+                        'permissions' => $this->getDefaultPermissionKeys($widget, $config->prefix),
+                    ],
+                ];
+            })
             ->toArray();
     }
 
@@ -87,28 +96,64 @@ trait HasEntityTransformers
      */
     public function transformCustomPermissions(bool $localized = false): ?array
     {
+        return $this->normalizedCustomPermissions()
+            ->mapWithKeys(fn (array $custom): array => [
+                $custom['key'] => $localized
+                    ? $this->getCustomPermissionLabel($custom['permission'], $custom['label'])
+                    : Str::of($custom['label'] ?? $custom['permission'])->headline()->toString(),
+            ])
+            ->toArray();
+    }
+
+    /**
+     * The guard each custom permission is created under: an explicit `guard`
+     * in the array form, otherwise the panel guard.
+     *
+     * @return array<string, string>
+     */
+    public function transformCustomPermissionGuards(): array
+    {
+        return $this->normalizedCustomPermissions()
+            ->mapWithKeys(fn (array $custom): array => [
+                $custom['key'] => $custom['guard'] ?? Utils::getFilamentAuthGuard(),
+            ])
+            ->toArray();
+    }
+
+    /**
+     * Accepts every config shape: a bare permission (numeric key), `key => label`,
+     * or `key => ['label' => ..., 'guard' => ...]`.
+     *
+     * @return Collection<int, array{key: string, permission: string, label: ?string, guard: ?string}>
+     */
+    protected function normalizedCustomPermissions(): Collection
+    {
         $permissionConfig = Utils::getConfig()->permissions;
         $formatKeys = $permissionConfig->format_custom_permission_keys ?? true;
 
-        return collect(Utils::getConfig()->custom_permissions)
-            ->mapWithKeys(function (string $label, int | string $key) use ($localized, $permissionConfig, $formatKeys): array {
-                $permission = is_numeric($key) ? $label : $key;
-                $configLabel = is_numeric($key) ? null : $label;
-
-                $formattedKey = $this->resolveCustomPermissionKey(
-                    $permission,
-                    $permissionConfig->case,
-                    $permissionConfig->separator,
-                    $formatKeys,
-                );
+        // Read the raw config: ShieldConfig wraps associative arrays, which would
+        // hide the array form of a custom permission behind a Fluent object.
+        return collect((array) config('filament-shield.custom_permissions', []))
+            ->map(function (string | array $value, int | string $key) use ($permissionConfig, $formatKeys): array {
+                $options = is_array($value) ? $value : [];
+                $permission = is_numeric($key) ? (string) (is_array($value) ? ($options['label'] ?? '') : $value) : $key;
+                $label = is_array($value)
+                    ? (isset($options['label']) ? (string) $options['label'] : null)
+                    : (is_numeric($key) ? null : $value);
 
                 return [
-                    $formattedKey => $localized
-                        ? $this->getCustomPermissionLabel($permission, $configLabel)
-                        : Str::of($label)->headline()->toString(),
+                    'key' => $this->resolveCustomPermissionKey(
+                        $permission,
+                        $permissionConfig->case,
+                        $permissionConfig->separator,
+                        $formatKeys,
+                    ),
+                    'permission' => $permission,
+                    'label' => $label,
+                    'guard' => filled($options['guard'] ?? null) ? (string) $options['guard'] : null,
                 ];
             })
-            ->toArray();
+            ->values();
     }
 
     /**
@@ -165,7 +210,7 @@ trait HasEntityTransformers
 
     protected function getResourcesToManage(): array
     {
-        return collect(Utils::getConfig()->resources->manage)->toArray();
+        return (array) config('filament-shield.resources.manage', []);
     }
 
     protected function getDefaultPolicyMethodsOrFor(?string $resource = null): array
@@ -174,7 +219,7 @@ trait HasEntityTransformers
         $defaultPolicyMethods = $policyConfig->methods;
 
         if (filled($resource)) {
-            $resourcePolicyMethods = data_get($this->getResourcesToManage(), $resource);
+            $resourcePolicyMethods = $this->getResourcesToManage()[$resource] ?? null;
 
             $defaultPolicyMethods = $policyConfig->merge
                 ? array_merge($defaultPolicyMethods, $resourcePolicyMethods ?? [])

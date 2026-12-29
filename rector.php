@@ -3,14 +3,12 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
-use Rector\TypeDeclaration\Rector\StmtsAwareInterface\DeclareStrictTypesRector;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
+use RectorLaravel\Rector\StaticCall\DispatchToHelperFunctionsRector;
 
 return RectorConfig::configure()
     ->withPaths([
         __DIR__ . '/src',
-    ])
-    ->withRules([
-        DeclareStrictTypesRector::class,
     ])
     ->withPreparedSets(
         deadCode: true,
@@ -18,6 +16,14 @@ return RectorConfig::configure()
         codingStyle: true,
         typeDeclarations: true,
         privatization: true,
-        earlyReturn: true,
+        laravelCodeQuality: true,
+        laravelCollection: true,
+        laravelTypeDeclarations: true,
     )
+    ->withSkip([
+        DispatchToHelperFunctionsRector::class,
+        StringClassNameToClassConstantRector::class => [
+            __DIR__ . '/src/Commands',
+        ],
+    ])
     ->withPhpSets();

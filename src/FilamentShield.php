@@ -7,10 +7,12 @@ namespace BezhanSalleh\FilamentShield;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Closure;
 use Filament\Pages\BasePage as Page;
+use Filament\Panel;
 use Filament\Resources\Resource;
 use Filament\Support\Concerns\EvaluatesClosures;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -24,6 +26,8 @@ class FilamentShield
 
     protected ?Closure $buildPermissionKeyUsing = null;
 
+    protected ?Closure $resolveEntityGuardsUsing = null;
+
     protected bool | Closure $shouldEnforcePolicies = false;
 
     protected ?array $enforcePoliciesExcept = null;
@@ -31,6 +35,19 @@ class FilamentShield
     public function buildPermissionKeyUsing(Closure $callback): static
     {
         $this->buildPermissionKeyUsing = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Override the guards an entity is reachable under. The callback receives
+     * the entity type, the entity class and the guards Shield discovered, and
+     * returns the guards to use. Register it before the catalogue is first
+     * read, in a service provider's boot method.
+     */
+    public function resolveEntityGuardsUsing(Closure $callback): static
+    {
+        $this->resolveEntityGuardsUsing = $callback;
 
         return $this;
     }
@@ -43,14 +60,56 @@ class FilamentShield
         return $this;
     }
 
+    /**
+     * The guards the current panel manages roles for.
+     *
+     * @return array<int, string>
+     */
+    public function getGuards(): array
+    {
+        return Utils::getGuards();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getGuardOptions(): array
+    {
+        return Utils::getGuardOptions();
+    }
+
+    public function isCentralApp(?Panel $panel = null): bool
+    {
+        return Utils::isCentralApp($panel);
+    }
+
+    public function supportsGlobalRoles(): bool
+    {
+        return Utils::supportsGlobalRoles();
+    }
+
+    /**
+     * Forget the memoised catalogue so the next read rebuilds it, for tests
+     * that change panels or Shield config within one request.
+     */
+    public function flushCatalogue(): void
+    {
+        Once::flush();
+    }
+
     public function registerEnforcedPolicies(): void
     {
         if (! $this->evaluate($this->shouldEnforcePolicies)) {
             return;
         }
 
-        collect($this->getResources())
-            ->pluck('modelFqcn')
+        // Runs on every panel request: read the models off the discovered
+        // resources instead of building the whole permission catalogue.
+        $excluded = (array) config('filament-shield.resources.exclude', []);
+
+        $this->discoverResources()
+            ->reject(fn (string $resource): bool => in_array($resource, $excluded, true))
+            ->map(fn (string $resource): string => $resource::getModel())
             ->unique()
             ->reject(fn (string $model): bool => in_array($model, $this->enforcePoliciesExcept ?? [], true))
             ->reject(fn (string $model): bool => array_key_exists($model, Gate::policies()))
@@ -83,6 +142,52 @@ class FilamentShield
         return once(fn (): ?array => $this->transformCustomPermissions($localized));
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function getCustomPermissionGuards(): array
+    {
+        return once(fn (): array => $this->transformCustomPermissionGuards());
+    }
+
+    /**
+     * Entities that are reachable under the given guard.
+     *
+     * @param  array<string, array<string, mixed>>|null  $entities
+     * @return array<string, array<string, mixed>>
+     */
+    public function entitiesForGuard(?array $entities, ?string $guard): array
+    {
+        if (blank($guard)) {
+            return $entities ?? [];
+        }
+
+        return array_filter($entities ?? [], fn (array $entity): bool => in_array($guard, $entity['guards'] ?? [], true));
+    }
+
+    /**
+     * Every permission key that may be granted to a role of the given guard.
+     *
+     * @return array<int, string>
+     */
+    public function getEntitiesPermissionsFor(string $guard): array
+    {
+        $resourcePermissions = collect($this->entitiesForGuard($this->getResources(), $guard))
+            ->flatMap(fn (array $resource): array => collect($resource['permissions'])->pluck('key')->all());
+
+        $customPermissions = collect($this->getCustomPermissionGuards())
+            ->filter(fn (string $permissionGuard): bool => $permissionGuard === $guard)
+            ->keys();
+
+        return $resourcePermissions
+            ->merge($this->getEntityPermissionKeys($this->entitiesForGuard($this->getPages(), $guard)))
+            ->merge($this->getEntityPermissionKeys($this->entitiesForGuard($this->getWidgets(), $guard)))
+            ->merge($customPermissions)
+            ->unique()
+            ->values()
+            ->toArray();
+    }
+
     public function defaultPermissionKeyBuilder(string $affix, string $separator, string $subject, string $case): string
     {
         return $this->format($case, $affix) . $separator . $this->format($case, $subject);
@@ -102,7 +207,7 @@ class FilamentShield
                     ],
                 ])
                 ->uniqueStrict()
-                ->toArray();
+                ->all();
         }
 
         // Pages/Widgets: single permission with prefix
@@ -123,6 +228,41 @@ class FilamentShield
             ->toArray();
     }
 
+    /**
+     * Permission keys that more than one entity resolves to under the same
+     * guard, with the entities behind each: a grant for one of them
+     * authorises the others. Resources on the same model share their keys
+     * by design and are not listed.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function getPermissionKeyCollisions(): array
+    {
+        $owners = [];
+
+        foreach ($this->getResources() ?? [] as $resource) {
+            foreach ($resource['permissions'] as $permission) {
+                foreach ($resource['guards'] as $guard) {
+                    $owners[$guard][$permission['key']][] = $resource['modelFqcn'];
+                }
+            }
+        }
+
+        foreach ([...array_values($this->getPages() ?? []), ...array_values($this->getWidgets() ?? [])] as $entity) {
+            foreach (array_keys($entity['permissions']) as $key) {
+                foreach ($entity['guards'] as $guard) {
+                    $owners[$guard][$key][] = $entity['pageFqcn'] ?? $entity['widgetFqcn'];
+                }
+            }
+        }
+
+        return collect($owners)
+            ->flatMap(fn (array $keys): array => array_map(array_unique(...), $keys))
+            ->filter(fn (array $entities): bool => count($entities) > 1)
+            ->map(fn (array $entities): array => array_values($entities))
+            ->all();
+    }
+
     public function prohibitDestructiveCommands(bool $prohibit = true): void
     {
         Commands\GenerateCommand::prohibit($prohibit);
@@ -131,6 +271,7 @@ class FilamentShield
         Commands\SeederCommand::prohibit($prohibit);
         Commands\SetupCommand::prohibit($prohibit);
         Commands\SuperAdminCommand::prohibit($prohibit);
+        Commands\TranslationCommand::prohibit($prohibit);
     }
 
     /**
@@ -146,16 +287,14 @@ class FilamentShield
 
     protected function resolveSubject(string $entity): string
     {
-        $entity = resolve($entity);
-
         $subject = match (true) {
-            $entity instanceof Resource => Utils::getConfig()->resources->subject,
-            $entity instanceof Page => Utils::getConfig()->pages->subject,
-            $entity instanceof Widget => Utils::getConfig()->widgets->subject,
+            is_a($entity, Resource::class, true) => config('filament-shield.resources.subject'),
+            is_a($entity, Page::class, true) => config('filament-shield.pages.subject'),
+            is_a($entity, Widget::class, true) => config('filament-shield.widgets.subject'),
             default => throw new InvalidArgumentException('Entity must be an instance of Resource, Page, or Widget.'),
         };
 
-        if ($subject === 'model' && method_exists($entity::class, 'getModel')) {
+        if ($subject === 'model' && method_exists($entity, 'getModel')) {
             return class_basename($entity::getModel());
         }
 
@@ -217,27 +356,23 @@ class FilamentShield
      */
     protected function validateSeparatorCaseCompatibility(string $separator, string $case): void
     {
-        once(function () use ($separator, $case): true {
-            $conflicts = [
-                '_' => ['snake', 'lower_snake', 'upper_snake'],
-                '-' => ['kebab'],
-            ];
+        $conflicts = [
+            '_' => ['snake', 'lower_snake', 'upper_snake'],
+            '-' => ['kebab'],
+        ];
 
-            if (isset($conflicts[$separator]) && in_array($case, $conflicts[$separator], true)) {
-                throw new InvalidArgumentException(
-                    sprintf('The separator "%s" cannot be used with the "%s" case format because ', $separator, $case) .
-                    "it conflicts with the case's own delimiter, making it impossible to distinguish " .
-                    'the affix from the subject in permission keys.'
-                );
-            }
-
-            return true;
-        });
+        if (isset($conflicts[$separator]) && in_array($case, $conflicts[$separator], true)) {
+            throw new InvalidArgumentException(
+                sprintf('The separator "%s" cannot be used with the "%s" case format because ', $separator, $case) .
+                "it conflicts with the case's own delimiter, making it impossible to distinguish " .
+                'the affix from the subject in permission keys.'
+            );
+        }
     }
 
     private function buildPermissionKey(string $entity, string $affix, string $subject): string
     {
-        $permissionConfig = Utils::getConfig()->permissions;
+        $permissionConfig = (object) config('filament-shield.permissions', []);
 
         $this->validateSeparatorCaseCompatibility($permissionConfig->separator, $permissionConfig->case);
 

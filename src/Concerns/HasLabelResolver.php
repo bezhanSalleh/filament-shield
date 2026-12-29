@@ -65,7 +65,7 @@ trait HasLabelResolver
      */
     public function getLocalizedLabel(string $key, ?string $fallback = null): string
     {
-        $config = Utils::getConfig()->localization;
+        $config = (object) config('filament-shield.localization', []);
         $localizationKey = Utils::toLocalizationKey($key);
 
         // 1. User's translation (if localization enabled)
@@ -114,7 +114,7 @@ trait HasLabelResolver
      */
     public function getEntityPermissionLabel(string $entity, string $permissionKey): string
     {
-        $config = Utils::getConfig()->localization;
+        $config = (object) config('filament-shield.localization', []);
 
         // If localization enabled, try user's translation first
         if ($config->enabled) {
@@ -137,7 +137,7 @@ trait HasLabelResolver
      */
     public function getCustomPermissionLabel(string $key, ?string $configLabel = null): string
     {
-        $config = Utils::getConfig()->localization;
+        $config = (object) config('filament-shield.localization', []);
         $localizationKey = Utils::toLocalizationKey($key);
 
         // If localization enabled, try user's translation first
@@ -159,12 +159,10 @@ trait HasLabelResolver
      */
     protected function resolveEntityLabel(string $entity): string
     {
-        $instance = resolve($entity);
-
         return match (true) {
-            $instance instanceof Resource => $this->getLocalizedResourceLabel($instance),
-            $instance instanceof Page => $this->getLocalizedPageLabel($instance),
-            $instance instanceof Widget => $this->getLocalizedWidgetLabel($instance),
+            is_a($entity, Resource::class, true) => $this->getLocalizedResourceLabel($entity),
+            is_a($entity, Page::class, true) => $this->getLocalizedPageLabel($entity),
+            is_a($entity, Widget::class, true) => $this->getLocalizedWidgetLabel($entity),
             default => throw new InvalidArgumentException('Entity must be an instance of Resource, Page, or Widget.'),
         };
     }

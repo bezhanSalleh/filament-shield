@@ -7,6 +7,7 @@ namespace BezhanSalleh\FilamentShield\Traits;
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use BezhanSalleh\FilamentShield\Support\Utils;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Toggle;
@@ -15,6 +16,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
@@ -32,6 +34,11 @@ trait HasShieldFormComponents
                 static::getTabFormComponentForWidget(),
                 static::getTabFormComponentForCustomPermissions(),
             ])
+            // Children hydrate before their container, so this runs once,
+            // after every permission list holds its state.
+            ->afterStateHydrated(function (Component $component, Set $set): void {
+                static::toggleSelectAllViaEntities($component->getLivewire(), $set);
+            })
             ->columnSpan('full');
     }
 
@@ -48,6 +55,7 @@ trait HasShieldFormComponents
                 return Section::make($sectionLabel)
                     ->description(fn (): HtmlString => new HtmlString('<span style="word-break: break-word;">' . Utils::showModelPath($entity['modelFqcn']) . '</span>'))
                     ->compact()
+                    ->visible(fn (Get $get): bool => static::entityMatchesGuard($entity, $get('guard_name')))
                     ->schema([
                         static::getCheckBoxListComponentForResource($entity),
                     ])
@@ -57,17 +65,39 @@ trait HasShieldFormComponents
             ->toArray();
     }
 
-    public static function getResourceTabBadgeCount(): ?int
+    public static function entityMatchesGuard(array $entity, ?string $guard): bool
     {
-        return once(
-            fn (): int => collect(FilamentShield::getResources())
-                ->sum(fn (array $resource): int => count($resource['permissions']))
+        return blank($guard) || in_array($guard, $entity['guards'] ?? [], true);
+    }
+
+    /**
+     * Guards the role form offers: those the panel's user model can carry and
+     * that at least one catalogue permission is reachable under, so a role is
+     * never created on a guard it cannot be granted anything for. The panel's
+     * own guard is always offered.
+     *
+     * @return array<string, string>
+     */
+    public static function getGrantableGuardOptions(): array
+    {
+        $panelGuard = Utils::getFilamentAuthGuard();
+
+        return array_filter(
+            Utils::getGuardOptions(),
+            fn (string $guard): bool => $guard === $panelGuard || FilamentShield::getEntitiesPermissionsFor($guard) !== [],
+            ARRAY_FILTER_USE_KEY,
         );
+    }
+
+    public static function getResourceTabBadgeCount(?string $guard = null): ?int
+    {
+        return collect(FilamentShield::entitiesForGuard(FilamentShield::getResources(), $guard))
+            ->sum(fn (array $resource): int => count($resource['permissions']));
     }
 
     public static function getResourcePermissionOptions(array $entity): array
     {
-        return once(fn (): array => FilamentShield::getResourcePermissionsWithLabels($entity['resourceFqcn']));
+        return FilamentShield::getResourcePermissionsWithLabels($entity['resourceFqcn']);
     }
 
     public static function setPermissionStateForRecordPermissions(Component $component, string $operation, array $permissions, ?Model $record): void
@@ -79,28 +109,51 @@ trait HasShieldFormComponents
             }
 
             if ($component->isVisible() && $permissions !== []) {
-                $component->state(
-                    collect($permissions)
-                        /** @phpstan-ignore-next-line */
-                        ->filter(fn ($value, $key) => $record->checkPermissionTo($key))
-                        ->keys()
-                        ->toArray()
-                );
+                // One name set from the role's loaded permissions instead of a
+                // spatie lookup per option; same semantics as Role::hasPermissionTo().
+                /** @phpstan-ignore-next-line */
+                $granted = $record->permissions
+                    ->where('guard_name', $record->getAttribute('guard_name'))
+                    ->pluck('name')
+                    ->flip()
+                    ->all();
+
+                $component->state(array_values(array_intersect(array_keys($permissions), array_keys($granted))));
             }
         }
     }
 
-    public static function getPageOptions(): array
+    public static function getPageOptions(?string $guard = null): array
     {
-        return collect(FilamentShield::getPages())
-            ->flatMap(fn ($page) => $page['permissions'])
+        return collect(FilamentShield::entitiesForGuard(FilamentShield::getPages(), $guard))
+            ->flatMap(fn ($page): mixed => $page['permissions'])
             ->toArray();
     }
 
-    public static function getWidgetOptions(): array
+    public static function getWidgetOptions(?string $guard = null): array
     {
-        return collect(FilamentShield::getWidgets())
-            ->flatMap(fn ($widget) => $widget['permissions'])
+        return collect(FilamentShield::entitiesForGuard(FilamentShield::getWidgets(), $guard))
+            ->flatMap(fn ($widget): mixed => $widget['permissions'])
+            ->toArray();
+    }
+
+    public static function getCustomPermissionOptions(?string $guard = null): array
+    {
+        $options = FilamentShield::getCustomPermissions(static::shield()->hasLocalizedPermissionLabels()) ?? [];
+
+        if (blank($guard)) {
+            return $options;
+        }
+
+        $guards = FilamentShield::getCustomPermissionGuards();
+
+        return array_filter($options, fn (string $key): bool => ($guards[$key] ?? null) === $guard, ARRAY_FILTER_USE_KEY);
+    }
+
+    public static function getSimpleResourceOptions(?string $guard = null): array
+    {
+        return collect(FilamentShield::entitiesForGuard(FilamentShield::getResources(), $guard))
+            ->flatMap(fn (array $resource): array => collect($resource['permissions'])->mapWithKeys(fn (array $permission): array => [$permission['key'] => $permission['label']])->all())
             ->toArray();
     }
 
@@ -110,8 +163,8 @@ trait HasShieldFormComponents
             ? static::getTabFormComponentForSimpleResourcePermissionsView()
             : Tab::make('resources')
                 ->label(__('filament-shield::filament-shield.resources'))
-                ->visible(fn (): bool => Utils::isResourceTabEnabled())
-                ->badge(static::getResourceTabBadgeCount())
+                ->visible(fn (Get $get): bool => Utils::isResourceTabEnabled() && static::getResourceTabBadgeCount($get('guard_name')) > 0)
+                ->badge(fn (Get $get): ?int => static::getResourceTabBadgeCount($get('guard_name')))
                 ->schema([
                     Grid::make()
                         ->schema(static::getResourceEntitiesSchema())
@@ -134,88 +187,76 @@ trait HasShieldFormComponents
 
     public static function getTabFormComponentForPage(): Component
     {
-        $options = static::getPageOptions();
-        $count = count($options);
-
         return Tab::make('pages')
             ->label(__('filament-shield::filament-shield.pages'))
-            ->visible(fn (): bool => Utils::isPageTabEnabled() && $count > 0)
-            ->badge($count)
+            ->visible(fn (Get $get): bool => Utils::isPageTabEnabled() && static::getPageOptions($get('guard_name')) !== [])
+            ->badge(fn (Get $get): int => count(static::getPageOptions($get('guard_name'))))
             ->schema([
                 static::getCheckboxListFormComponent(
                     name: 'pages_tab',
-                    options: $options,
+                    options: fn (Get $get): array => static::getPageOptions($get('guard_name')),
                 ),
             ]);
     }
 
     public static function getTabFormComponentForWidget(): Component
     {
-        $options = static::getWidgetOptions();
-        $count = count($options);
-
         return Tab::make('widgets')
             ->label(__('filament-shield::filament-shield.widgets'))
-            ->visible(fn (): bool => Utils::isWidgetTabEnabled() && $count > 0)
-            ->badge($count)
+            ->visible(fn (Get $get): bool => Utils::isWidgetTabEnabled() && static::getWidgetOptions($get('guard_name')) !== [])
+            ->badge(fn (Get $get): int => count(static::getWidgetOptions($get('guard_name'))))
             ->schema([
                 static::getCheckboxListFormComponent(
                     name: 'widgets_tab',
-                    options: $options,
+                    options: fn (Get $get): array => static::getWidgetOptions($get('guard_name')),
                 ),
             ]);
     }
 
     public static function getTabFormComponentForCustomPermissions(): Component
     {
-        $options = FilamentShield::getCustomPermissions(static::shield()->hasLocalizedPermissionLabels());
-        $count = count($options);
-
         return Tab::make('custom_permissions')
             ->label(__('filament-shield::filament-shield.custom'))
-            ->visible(fn (): bool => Utils::isCustomPermissionTabEnabled() && $count > 0)
-            ->badge($count)
+            ->visible(fn (Get $get): bool => Utils::isCustomPermissionTabEnabled() && static::getCustomPermissionOptions($get('guard_name')) !== [])
+            ->badge(fn (Get $get): int => count(static::getCustomPermissionOptions($get('guard_name'))))
             ->schema([
                 static::getCheckboxListFormComponent(
                     name: 'custom_permissions_tab',
-                    options: $options,
+                    options: fn (Get $get): array => static::getCustomPermissionOptions($get('guard_name')),
                 ),
             ]);
     }
 
     public static function getTabFormComponentForSimpleResourcePermissionsView(): Component
     {
-        $options = FilamentShield::getAllResourcePermissionsWithLabels();
-        $count = once(fn (): int => count($options));
-
         return Tab::make('resources')
             ->label(__('filament-shield::filament-shield.resources'))
-            ->visible(fn (): bool => Utils::isResourceTabEnabled() && $count > 0)
-            ->badge($count)
+            ->visible(fn (Get $get): bool => Utils::isResourceTabEnabled() && static::getSimpleResourceOptions($get('guard_name')) !== [])
+            ->badge(fn (Get $get): int => count(static::getSimpleResourceOptions($get('guard_name'))))
             ->schema([
                 static::getCheckboxListFormComponent(
                     name: 'resources_tab',
-                    options: $options,
+                    options: fn (Get $get): array => static::getSimpleResourceOptions($get('guard_name')),
                 ),
             ]);
     }
 
-    public static function getCheckboxListFormComponent(string $name, array $options, bool $searchable = true, array | int | string | null $columns = null, array | int | string | null $columnSpan = null): Component
+    public static function getCheckboxListFormComponent(string $name, array | Closure $options, bool $searchable = true, array | int | string | null $columns = null, array | int | string | null $columnSpan = null): Component
     {
         return CheckboxList::make($name)
             ->hiddenLabel()
-            ->options(fn (): array => $options)
+            ->options($options)
             ->searchable($searchable)
             ->live()
-            ->afterStateHydrated(function (Component $component, string $operation, ?Model $record, Set $set) use ($options): void {
+            ->partiallyRenderAfterStateUpdated()
+            ->afterStateHydrated(function (Component $component, string $operation, ?Model $record): void {
                 static::setPermissionStateForRecordPermissions(
                     component: $component,
                     operation: $operation,
-                    permissions: $options,
+                    /** @phpstan-ignore-next-line */
+                    permissions: $component->getOptions(),
                     record: $record
                 );
-
-                static::toggleSelectAllViaEntities($component->getLivewire(), $set);
             })
             ->afterStateUpdated(function (Livewire $livewire, Set $set): void {
                 static::toggleSelectAllViaEntities($livewire, $set);
@@ -243,7 +284,7 @@ trait HasShieldFormComponents
                 set: $set,
                 resetState: true
             ))
-            ->dehydrated(fn ($state): bool => ! blank($state))
+            ->dehydrated(fn ($state): bool => filled($state))
             ->bulkToggleable()
             ->gridDirection('row')
             ->columns($columns ?? static::shield()->getCheckboxListColumns())
@@ -263,6 +304,7 @@ trait HasShieldFormComponents
             ->label(__('filament-shield::filament-shield.field.select_all.name'))
             ->helperText(fn (): HtmlString => new HtmlString(__('filament-shield::filament-shield.field.select_all.message')))
             ->live()
+            ->partiallyRenderAfterStateUpdated()
             ->afterStateUpdated(function (Livewire $livewire, Set $set, bool $state): void {
                 static::toggleEntitiesViaSelectAll($livewire, $set, $state);
             })
@@ -272,7 +314,7 @@ trait HasShieldFormComponents
     public static function toggleSelectAllViaEntities(Livewire $livewire, Set $set): void
     {
         /** @phpstan-ignore-next-line */
-        $entitiesStates = collect($livewire->form->getFlatComponents())
+        $entitiesStates = collect($livewire->form->getFlatComponents(withActions: false))
             ->reduce(function (mixed $counts, Component $component) {
                 if ($component instanceof CheckboxList) {
                     //  $component->callAfterStateHydrated();
@@ -282,17 +324,14 @@ trait HasShieldFormComponents
                 return $counts;
             }, collect())
             ->values();
-        if ($entitiesStates->containsStrict(false)) {
-            $set('select_all', false);
-        } else {
-            $set('select_all', true);
-        }
+
+        $set('select_all', $entitiesStates->isNotEmpty() && ! $entitiesStates->containsStrict(false));
     }
 
     public static function toggleEntitiesViaSelectAll(Livewire $livewire, Set $set, bool $state): void
     {
         /** @phpstan-ignore-next-line */
-        $entitiesComponents = collect($livewire->form->getFlatComponents())
+        $entitiesComponents = collect($livewire->form->getFlatComponents(withActions: false))
             ->filter(fn (Component $component): bool => $component instanceof CheckboxList);
 
         if ($state) {
@@ -314,7 +353,9 @@ trait HasShieldFormComponents
             ->livewireClickHandlerEnabled(true)
             ->action(function () use ($component, $livewire, $set, $resetState): void {
                 /** @phpstan-ignore-next-line */
-                $component->state($resetState ? [] : array_keys($component->getOptions()));
+                $component
+                    ->state($resetState ? [] : array_keys($component->getOptions()))
+                    ->partiallyRender();
                 static::toggleSelectAllViaEntities($livewire, $set);
             });
     }

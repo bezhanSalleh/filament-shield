@@ -14,6 +14,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -28,8 +29,9 @@ class SuperAdminCommand extends Command
 
     public $signature = 'shield:super-admin
         {--user= : ID of user to be made super admin.}
-        {--panel= : Panel ID to get the configuration from.}
-        {--tenant= : Team/Tenant ID to assign role to user.}
+        {--panel= : Panel to create the super admin for; it sets the guard and the user model.}
+        {--guard= : Guard to create the super admin for when the panel manages more than one; defaults to the panel guard.}
+        {--tenant= : Team/Tenant ID to assign the role for; omit it for a global assignment when the pivot team key is nullable.}
     ';
 
     protected static ?Closure $createSuperAdminUsing = null;
@@ -37,6 +39,8 @@ class SuperAdminCommand extends Command
     protected Authenticatable $superAdmin;
 
     protected ?string $panel = null;
+
+    protected string $guard;
 
     protected ?Model $superAdminRole = null;
 
@@ -59,16 +63,25 @@ class SuperAdminCommand extends Command
 
         Filament::setCurrentPanel($this->panel);
 
+        $this->guard = (string) ($this->option('guard') ?: Utils::getFilamentAuthGuard());
+        $managedGuards = Utils::getGuards();
+
+        if (! in_array($this->guard, $managedGuards, true)) {
+            $this->components->error(sprintf('Panel [%s] does not manage guard [%s]; it manages [%s].', $this->panel, $this->guard, implode(', ', $managedGuards)));
+
+            return self::FAILURE;
+        }
+
         $tenantId = $this->option('tenant');
 
         if (Utils::isTenancyEnabled()) {
-            if (blank($tenantId)) {
-                $this->components->error('Please provide the team/tenant id via `--tenant` option to assign the super admin to a team/tenant.');
+            if (blank($tenantId) && ! Utils::supportsGlobalRoles()) {
+                $this->components->error('Provide the team/tenant id via `--tenant`, or allow global role assignments by making the team key on the pivot tables nullable. See the README section "Global roles across teams".');
 
                 return self::FAILURE;
             }
 
-            if (($tenantModel = Utils::getTenantModel()) && $tenantModel::query()->whereKey($tenantId)->doesntExist()) {
+            if (filled($tenantId) && ($tenantModel = Utils::getTenantModel()) && $tenantModel::query()->whereKey($tenantId)->doesntExist()) {
                 $this->components->error(sprintf('The team/tenant [%s] does not exist in [%s].', $tenantId, $tenantModel));
 
                 return self::FAILURE;
@@ -104,13 +117,15 @@ class SuperAdminCommand extends Command
         }
 
         if (Utils::isTenancyEnabled()) {
-            setPermissionsTeamId($tenantId);
-            $this->superAdminRole = Utils::createRole(tenantId: $tenantId);
+            // No tenant means a global assignment: the role has no team and
+            // the pivot row carries none, so it applies in every team.
+            setPermissionsTeamId(filled($tenantId) ? $tenantId : null);
+            $this->superAdminRole = Utils::createRole(tenantId: filled($tenantId) ? $tenantId : null, guard: $this->guard);
         } else {
-            $this->superAdminRole = Utils::createRole();
+            $this->superAdminRole = Utils::createRole(guard: $this->guard);
         }
 
-        $this->superAdminRole->syncPermissions(Utils::getPermissionModel()::pluck('id'));
+        $this->superAdminRole->syncPermissions(Utils::getPermissionModel()::where('guard_name', $this->superAdminRole->guard_name)->pluck('id'));
 
         $this->superAdmin
             ->unsetRelation('roles')
@@ -128,7 +143,9 @@ class SuperAdminCommand extends Command
 
     protected function getAuthGuard(): Guard
     {
-        return Filament::getPanel($this->panel)->auth();
+        // The chosen guard's provider decides the user model, so a central
+        // app can create another panel's super admin from here.
+        return Auth::guard($this->guard);
     }
 
     protected function getUserProvider(): UserProvider

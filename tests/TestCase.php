@@ -105,8 +105,19 @@ class TestCase extends Orchestra
         ]);
 
         // Application
+        // Explicit so a workbench build (which writes the skeleton .env) cannot switch tests to database-backed stores.
+        config()->set('cache.default', 'array');
+        config()->set('session.driver', 'array');
         config()->set('app.key', 'base64:' . base64_encode(random_bytes(32)));
-        config()->set('view.compiled', sys_get_temp_dir());
+        // One compiled-view directory per parallel process: on Windows two
+        // processes compiling the same view into a shared directory collide.
+        $compiledViews = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'filament-shield-views-' . (env('TEST_TOKEN') ?? 'serial');
+
+        if (! is_dir($compiledViews)) {
+            mkdir($compiledViews, 0777, true);
+        }
+
+        config()->set('view.compiled', $compiledViews);
     }
 
     protected function setUp(): void

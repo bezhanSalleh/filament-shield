@@ -17,6 +17,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Gate;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Spatie\Permission\Guard;
 
 class FilamentShieldServiceProvider extends PackageServiceProvider
 {
@@ -53,15 +54,29 @@ class FilamentShieldServiceProvider extends PackageServiceProvider
         $this->initAboutCommand();
 
         if (Utils::isSuperAdminDefinedViaGate()) {
-            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(fn (object $user, string $ability): ?bool => match (Utils::getSuperAdminGateInterceptionStatus()) {
-                'before' => $user->hasRole(Utils::getSuperAdminName()) ? true : null,
-                'after' => $user->hasRole(Utils::getSuperAdminName()),
-                default => false
+            // Read the config directly: this runs on every Gate check.
+            // No opinion for a user model without roles, e.g. another guard's
+            // model, instead of an undefined method error on every check.
+            // The role must be one of the guard spatie checks this user's
+            // permissions under, so a super admin of one guard is not one on
+            // every other guard its model carries.
+            Gate::{Utils::getSuperAdminGateInterceptionStatus()}(function (object $user, string $ability): ?bool {
+                if (! method_exists($user, 'hasRole')) {
+                    return null;
+                }
+
+                $isSuperAdmin = $user->hasRole(config('filament-shield.super_admin.name'), Guard::getDefaultName($user));
+
+                return match (config('filament-shield.super_admin.intercept_gate')) {
+                    'before' => $isSuperAdmin ? true : null,
+                    'after' => $isSuperAdmin,
+                    default => false,
+                };
             });
         }
 
-        if (Utils::isRolePolicyRegistered()) {
-            Gate::policy(Utils::getRoleModel(), Utils::getRolePolicyPath());
+        if (config('filament-shield.register_role_policy') && ($rolePolicy = Utils::getRolePolicyPath())) {
+            Gate::policy(Utils::getRoleModel(), $rolePolicy);
         }
 
         Filament::serving(function (): void {

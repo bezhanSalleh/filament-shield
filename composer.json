@@ -35,19 +35,17 @@
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.26",
         "nunomaduro/collision": "^8.8",
-        "orchestra/testbench": "^9.0|^10.0|^11.0",
-        "pestphp/pest": "^3.8|^4.0",
-        "pestphp/pest-plugin-laravel": "^3.2|^4.0",
-        "pestphp/pest-plugin-livewire": "^3.0|^4.0",
-        "pestphp/pest-plugin-type-coverage": "^3.6|^4.0",
+        "orchestra/testbench": "^11.5",
+        "pestphp/pest": "^5.5",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "pestphp/pest-plugin-livewire": "^5.0",
+        "pestphp/pest-plugin-type-coverage": "^5.1",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
-        "phpunit/phpunit": "^11.0|^12.0",
-        "rector/jack": "^0.4.0",
-        "rector/rector": "^2.2",
-        "spatie/laravel-ray": "^1.43"
+        "phpunit/phpunit": "^13.4",
+        "rector/rector": "^2.9"
     },
     "autoload": {
         "psr-4": {
@@ -57,7 +55,10 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "BezhanSalleh\\FilamentShield\\Tests\\": "tests"
+            "BezhanSalleh\\FilamentShield\\Tests\\": "tests",
+            "Workbench\\App\\": "workbench/app/",
+            "Workbench\\Database\\Factories\\": "workbench/database/factories/",
+            "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
         }
     },
     "scripts": {
@@ -73,6 +74,20 @@
             "@analyse",
             "@test",
             "@type"
+        ],
+        "test:coverage": "pest --coverage --parallel",
+        "test:tia": "pest --tia --locally --parallel",
+        "clear": "@php vendor/bin/testbench package:purge-skeleton --ansi",
+        "prepare": "@php vendor/bin/testbench package:discover --ansi",
+        "build": [
+            "@clear",
+            "@prepare",
+            "@php vendor/bin/testbench workbench:build --ansi"
+        ],
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "@build",
+            "@php vendor/bin/testbench serve --ansi"
         ]
     },
     "config": {

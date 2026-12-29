@@ -80,7 +80,7 @@ trait CanGenerateRelationshipsForTenancy
                         ->save();
                 }
             })
-            ->toArray();
+            ->all();
 
         $this->components->info('Relationships have been generated successfully!');
     }
@@ -91,7 +91,7 @@ trait CanGenerateRelationshipsForTenancy
             return null;
         }
 
-        return app($model);
+        return resolve($model);
     }
 
     protected function getModelSchema(string $model): Builder

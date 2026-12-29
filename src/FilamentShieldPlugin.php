@@ -24,6 +24,7 @@ class FilamentShieldPlugin implements FilamentPlugin
     use Plugin\CanBeCentralApp;
     use Plugin\CanCustomizeColumns;
     use Plugin\CanLocalizePermissionLabels;
+    use Plugin\HasGuards;
     use Plugin\HasSimpleResourcePermissionView;
 
     public static function make(): static
@@ -34,7 +35,7 @@ class FilamentShieldPlugin implements FilamentPlugin
     public static function get(): static
     {
         /** @var static $plugin */
-        $plugin = filament(app(static::class)->getId());
+        $plugin = filament('filament-shield');
 
         return $plugin;
     }
@@ -56,18 +57,26 @@ class FilamentShieldPlugin implements FilamentPlugin
 
     public function boot(Panel $panel): void
     {
-        //
+        // Fail at panel boot, with the fix in the message, rather than on the
+        // first role form render or generate run.
+        Utils::getGuardsForPanel($panel);
     }
 
+    /**
+     * Translated defaults stay closures: Filament resolves resource properties
+     * while registering routes during its own boot, which can run before this
+     * package's translations are loaded. An eager __() there would make the
+     * translator cache an empty group for the rest of the request.
+     */
     protected function getPluginDefaults(): array
     {
         return [
-            'modelLabel' => __('filament-shield::filament-shield.resource.label.role'),
-            'pluralModelLabel' => __('filament-shield::filament-shield.resource.label.roles'),
+            'modelLabel' => fn (): string => __('filament-shield::filament-shield.resource.label.role'),
+            'pluralModelLabel' => fn (): string => __('filament-shield::filament-shield.resource.label.roles'),
 
-            'navigationGroup' => __('filament-shield::filament-shield.nav.group'),
-            'navigationLabel' => __('filament-shield::filament-shield.nav.role.label'),
-            'navigationIcon' => __('filament-shield::filament-shield.nav.role.icon'),
+            'navigationGroup' => fn (): string => __('filament-shield::filament-shield.nav.group'),
+            'navigationLabel' => fn (): string => __('filament-shield::filament-shield.nav.role.label'),
+            'navigationIcon' => fn (): string => __('filament-shield::filament-shield.nav.role.icon'),
             'activeNavigationIcon' => 'heroicon-s-shield-check',
         ];
     }

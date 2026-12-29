@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace BezhanSalleh\FilamentShield\Support;
 
 use BezhanSalleh\FilamentShield\Facades\FilamentShield;
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Closure;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use ReflectionClass;
 use RuntimeException;
+use Spatie\Permission\Contracts\Permission;
+use Spatie\Permission\Guard;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Spatie\Permission\Traits\HasRoles;
@@ -20,24 +26,163 @@ class Utils
 {
     protected static ?array $psr4Cache = null;
 
+    /** @var Collection<int, string>|null */
+    protected static ?Collection $heldSuperAdminPermissions = null;
+
     public static function getConfig(): ShieldConfig
     {
         return ShieldConfig::init();
     }
 
+    /**
+     * The current panel's auth guard, or the auth default outside of any
+     * panel (a queued job, a seeder), never an empty string.
+     */
     public static function getFilamentAuthGuard(): string
     {
-        return Filament::getCurrentOrDefaultPanel()?->getAuthGuard() ?? '';
+        $guard = static::currentPanel()?->getAuthGuard();
+
+        return filled($guard) ? $guard : (string) config('auth.defaults.guard', 'web');
     }
 
+    /**
+     * The authenticatable model behind the panel's auth guard, falling back
+     * to the configured auth provider model.
+     */
+    public static function getAuthProviderModelForPanel(?Panel $panel = null): string
+    {
+        $guard = ($panel ?? Filament::getCurrentOrDefaultPanel())?->getAuthGuard();
+        $provider = $guard ? config("auth.guards.{$guard}.provider") : null;
+        $model = $provider ? config("auth.providers.{$provider}.model") : null;
+
+        return filled($model) ? $model : static::getAuthProviderFQCN();
+    }
+
+    /**
+     * Whether the given panel (default: the current one) carries Shield as its
+     * central app: the panel that manages roles for other panels and tenants.
+     */
+    public static function isCentralApp(?Panel $panel = null): bool
+    {
+        $panel ??= static::currentPanel();
+
+        if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
+            return false;
+        }
+
+        /** @var FilamentShieldPlugin $plugin */
+        $plugin = $panel->getPlugin('filament-shield');
+
+        return $plugin->isCentralApp();
+    }
+
+    /**
+     * The guards a panel manages: its own auth guard, plus any the plugin
+     * declares through guards(). Every one must be carried by the panel's
+     * authenticatable model, or spatie would refuse the assignments.
+     *
+     * @return array<int, string>
+     */
+    public static function getGuardsForPanel(?Panel $panel = null): array
+    {
+        $panel ??= static::currentPanel();
+
+        if (! $panel instanceof Panel) {
+            return [static::getFilamentAuthGuard()];
+        }
+
+        $guards = collect([$panel->getAuthGuard()])
+            ->merge(array_keys(static::getPluginGuardLabels($panel)))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $model = static::getAuthProviderModelForPanel($panel);
+        $carried = Guard::getNames($model);
+
+        $guards->each(function (string $guard) use ($carried, $model, $panel): void {
+            throw_unless(
+                $carried->contains($guard),
+                InvalidArgumentException::class,
+                sprintf('Panel [%s] cannot manage guard [%s]: it is not carried by [%s]. Point auth.guards.%s.provider at that model, or declare its guards on the model with `protected $guard_name = [...]`.', $panel->getId(), $guard, $model, $guard),
+            );
+        });
+
+        return $guards->all();
+    }
+
+    /**
+     * The guard labels the panel's plugin declares, keyed by guard.
+     *
+     * @return array<string, string|null>
+     */
+    public static function getPluginGuardLabels(?Panel $panel = null): array
+    {
+        $panel ??= static::currentPanel();
+
+        if (! $panel instanceof Panel || ! $panel->hasPlugin('filament-shield')) {
+            return [];
+        }
+
+        /** @var FilamentShieldPlugin $plugin */
+        $plugin = $panel->getPlugin('filament-shield');
+
+        return $plugin->getGuards();
+    }
+
+    /**
+     * The guards the current panel manages roles for: its own guards, or, as
+     * the central app, the guards of every panel, its own first.
+     *
+     * @return array<int, string>
+     */
+    public static function getGuards(): array
+    {
+        $panels = static::isCentralApp()
+            ? [static::currentPanel(), ...Filament::getPanels()]
+            : [static::currentPanel()];
+
+        return collect($panels)
+            ->filter()
+            ->whenEmpty(fn (Collection $panels): Collection => collect([null]))
+            ->flatMap(fn (?Panel $panel): array => static::getGuardsForPanel($panel))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Guard select options for the role form, labelled from the optional
+     * `filament-shield.guards` map.
+     *
+     * @return array<string, string>
+     */
+    public static function getGuardOptions(): array
+    {
+        $panels = static::isCentralApp()
+            ? [static::currentPanel(), ...Filament::getPanels()]
+            : [static::currentPanel()];
+
+        // A label from the plugin that manages the guard wins over the config map.
+        $labels = collect($panels)
+            ->filter()
+            ->reverse()
+            ->reduce(fn (array $labels, Panel $panel): array => [...$labels, ...array_filter(static::getPluginGuardLabels($panel))], (array) config('filament-shield.guards', []));
+
+        return collect(static::getGuards())
+            ->mapWithKeys(fn (string $guard): array => [$guard => (string) ($labels[$guard] ?? $guard)])
+            ->all();
+    }
+
+    /**
+     * Whether the panel already registers a RoleResource of its own, a
+     * published copy of Shield's. An exact basename match: the old substring
+     * test also matched any resource whose name merely ended that way.
+     */
     public static function isResourcePublished(Panel $panel): bool
     {
-        return str(
-            string: collect(value: $panel->getResources())
-                ->values()
-                ->join(',')
-        )
-            ->contains('\\RoleResource');
+        return collect($panel->getResources())
+            ->contains(fn (string $resource): bool => class_basename($resource) === 'RoleResource');
     }
 
     public static function getResourceSlug(): string
@@ -114,10 +259,13 @@ class Utils
 
     public static function getGeneratorOption(): string
     {
+        $permissions = (bool) config('filament-shield.permissions.generate');
+        $policies = (bool) config('filament-shield.policies.generate');
+
         return match (true) {
-            static::getConfig()->permissions->generate && static::getConfig()->policies->generate => 'policies_and_permissions',
-            static::getConfig()->permissions->generate => 'permissions',
-            static::getConfig()->policies->generate => 'policies',
+            $permissions && $policies => 'policies_and_permissions',
+            $permissions => 'permissions',
+            $policies => 'policies',
             default => 'none',
         };
     }
@@ -183,13 +331,19 @@ class Utils
 
     public static function isRolePolicyRegistered(): bool
     {
-        return filled(static::getRolePolicyPath()) && static::getConfig()->register_role_policy;
+        // The flag first: the path check reads the filesystem and composer.json.
+        return (bool) config('filament-shield.register_role_policy') && filled(static::getRolePolicyPath());
     }
 
-    public static function showModelPath(string $resourceFQCN): string
+    /**
+     * The model class shown under a resource section, when enabled. It used
+     * to instantiate the model to read its class, which boots HasPanelShield
+     * and queries the roles table on every section render.
+     */
+    public static function showModelPath(string $modelFqcn): string
     {
         return config('filament-shield.shield_resource.show_model_path', true)
-            ? (new ($resourceFQCN::getModel())())::class
+            ? ltrim($modelFqcn, '\\')
             : '';
     }
 
@@ -200,13 +354,13 @@ class Utils
 
     public static function getRoleModel(): string
     {
-        return app(PermissionRegistrar::class)
+        return resolve(PermissionRegistrar::class)
             ->getRoleClass();
     }
 
     public static function getPermissionModel(): string
     {
-        return app(PermissionRegistrar::class)
+        return resolve(PermissionRegistrar::class)
             ->getPermissionClass();
     }
 
@@ -220,14 +374,33 @@ class Utils
         return config()->get('permission.column_names.team_foreign_key', 'team_id');
     }
 
+    /**
+     * Whether a role can be assigned globally, to no team: teams are on and the
+     * team key on the role pivot allows null, which spatie's stock migration
+     * does not. See the README section "Global roles across teams".
+     */
+    public static function supportsGlobalRoles(): bool
+    {
+        if (! static::isTenancyEnabled()) {
+            return false;
+        }
+
+        return once(function (): bool {
+            $column = collect(Schema::getColumns(config('permission.table_names.model_has_roles')))
+                ->firstWhere('name', static::getTenantModelForeignKey());
+
+            return (bool) ($column['nullable'] ?? false);
+        });
+    }
+
     public static function getTenantModel(): ?string
     {
         return static::getConfig()->tenant_model ?? null;
     }
 
-    public static function createRole(?string $name = null, int | string | null $tenantId = null): Role
+    public static function createRole(?string $name = null, int | string | null $tenantId = null, ?string $guard = null): Role
     {
-        $guardName = static::getFilamentAuthGuard();
+        $guardName = $guard ?? static::getFilamentAuthGuard();
 
         if (static::isTenancyEnabled()) {
             return static::getRoleModel()::firstOrCreate(
@@ -247,57 +420,112 @@ class Utils
         );
     }
 
-    public static function createPermission(string $name): string
+    public static function createPermission(string $name, ?string $guard = null): string
     {
         return static::getPermissionModel()::firstOrCreate(
-            ['name' => $name, 'guard_name' => static::getFilamentAuthGuard()],
+            ['name' => $name, 'guard_name' => $guard ?? static::getFilamentAuthGuard()],
         )->name;
+    }
+
+    /**
+     * Grant the super admin role the given permissions. Only permissions that
+     * exist under the role's own guard are attached; spatie rejects any other.
+     */
+    /**
+     * Runs the callback with the super admin grants held back, then grants
+     * everything it asked for in one pass per guard.
+     */
+    public static function grantSuperAdminOnce(Closure $callback): mixed
+    {
+        static::$heldSuperAdminPermissions = collect();
+
+        try {
+            return $callback();
+        } finally {
+            $held = static::$heldSuperAdminPermissions;
+            static::$heldSuperAdminPermissions = null;
+
+            if ($held->isNotEmpty()) {
+                static::giveSuperAdminPermission($held);
+            }
+        }
     }
 
     public static function giveSuperAdminPermission(string | array | Collection $permissions): void
     {
         if (! static::isSuperAdminDefinedViaGate() && static::isSuperAdminEnabled()) {
 
-            if (static::isTenancyEnabled() && $tenantModel = static::getTenantModel()) {
+            $names = collect(is_string($permissions) ? [$permissions] : $permissions)
+                ->map(fn (mixed $permission): string => is_string($permission) ? $permission : $permission->name)
+                ->unique()
+                ->values();
 
-                $tenants = app($tenantModel)->all();
+            if (static::$heldSuperAdminPermissions instanceof Collection) {
+                static::$heldSuperAdminPermissions = static::$heldSuperAdminPermissions->merge($names)->unique()->values();
 
-                foreach ($tenants as $tenant) {
-                    $superAdmin = static::createRole(tenantId: $tenant->getKey());
-                    $superAdmin->givePermissionTo($permissions);
-                }
-
-            } else {
-                $superAdmin = static::createRole();
-                $superAdmin->givePermissionTo($permissions);
+                return;
             }
 
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            // One super admin role per guard the panel manages, and per tenant
+            // when teams are on; each only receives permissions of its guard.
+            $tenantModel = static::isTenancyEnabled() ? static::getTenantModel() : null;
+            $tenantIds = $tenantModel ? $tenantModel::query()->pluck(resolve($tenantModel)->getKeyName()) : null;
+
+            foreach (static::getGuards() as $guard) {
+                $permissions = static::getPermissionModel()::query()
+                    ->whereIn('name', $names)
+                    ->where('guard_name', $guard)
+                    ->get();
+
+                if ($tenantIds !== null) {
+                    foreach ($tenantIds as $tenantId) {
+                        static::grantPermissions(static::createRole(tenantId: $tenantId, guard: $guard), $permissions);
+                    }
+                } else {
+                    static::grantPermissions(static::createRole(guard: $guard), $permissions);
+                }
+            }
+
+            resolve(PermissionRegistrar::class)->forgetCachedPermissions();
         }
     }
 
     public static function generateForResource(string $resourceKey): void
     {
+        $guards = FilamentShield::getResources()[$resourceKey]['guards'] ?? [static::getFilamentAuthGuard()];
+
         $permissions = collect(FilamentShield::getResourcePermissions($resourceKey))
-            ->map(static::createPermission(...))
-            ->toArray();
+            ->crossJoin($guards)
+            ->map(fn (array $pair): string => static::createPermission($pair[0], $pair[1]))
+            ->unique()
+            ->all();
 
         static::giveSuperAdminPermission($permissions);
     }
 
-    public static function generateForPageOrWidget(string $name): void
+    /**
+     * @param  array<int, string>  $guards
+     */
+    public static function generateForPageOrWidget(string $name, array $guards = []): void
     {
-        static::giveSuperAdminPermission(static::createPermission($name));
+        $guards = $guards === [] ? [static::getFilamentAuthGuard()] : $guards;
+
+        foreach ($guards as $guard) {
+            static::createPermission($name, $guard);
+        }
+
+        static::giveSuperAdminPermission($name);
     }
 
     public static function generateForExtraPermissions(): void
     {
-        $customPermissions = collect(FilamentShield::getCustomPermissions())->keys();
+        $customPermissions = collect(FilamentShield::getCustomPermissionGuards());
 
         if ($customPermissions->isNotEmpty()) {
             $permissions = $customPermissions
-                ->map(static::createPermission(...))
-                ->toArray();
+                ->map(fn (string $guard, string $name): string => static::createPermission($name, $guard))
+                ->values()
+                ->all();
 
             static::giveSuperAdminPermission($permissions);
         }
@@ -368,6 +596,29 @@ class Utils
             ->snake()
             ->replace('__', '_')
             ->toString();
+    }
+
+    /**
+     * The current panel, or the default one, or null when neither exists
+     * instead of Filament's exception.
+     */
+    protected static function currentPanel(): ?Panel
+    {
+        return Filament::getCurrentPanel()
+            ?? collect(Filament::getPanels())->first(fn (Panel $panel): bool => $panel->isDefault());
+    }
+
+    /**
+     * @param  Collection<int, string>  $names
+     */
+    /**
+     * @param  Collection<int, Permission>  $permissions
+     */
+    protected static function grantPermissions(Role $role, Collection $permissions): void
+    {
+        if ($permissions->isNotEmpty()) {
+            $role->givePermissionTo($permissions);
+        }
     }
 
     protected static function hasPathSegment(string $path, string $segment): bool
