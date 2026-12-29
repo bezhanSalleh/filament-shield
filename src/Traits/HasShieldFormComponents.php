@@ -34,6 +34,11 @@ trait HasShieldFormComponents
                 static::getTabFormComponentForWidget(),
                 static::getTabFormComponentForCustomPermissions(),
             ])
+            // Children hydrate before their container, so this runs once,
+            // after every permission list holds its state.
+            ->afterStateHydrated(function (Component $component, Set $set): void {
+                static::toggleSelectAllViaEntities($component->getLivewire(), $set);
+            })
             ->columnSpan('full');
     }
 
@@ -244,7 +249,7 @@ trait HasShieldFormComponents
             ->searchable($searchable)
             ->live()
             ->partiallyRenderAfterStateUpdated()
-            ->afterStateHydrated(function (Component $component, string $operation, ?Model $record, Set $set): void {
+            ->afterStateHydrated(function (Component $component, string $operation, ?Model $record): void {
                 static::setPermissionStateForRecordPermissions(
                     component: $component,
                     operation: $operation,
@@ -252,8 +257,6 @@ trait HasShieldFormComponents
                     permissions: $component->getOptions(),
                     record: $record
                 );
-
-                static::toggleSelectAllViaEntities($component->getLivewire(), $set);
             })
             ->afterStateUpdated(function (Livewire $livewire, Set $set): void {
                 static::toggleSelectAllViaEntities($livewire, $set);
@@ -281,7 +284,7 @@ trait HasShieldFormComponents
                 set: $set,
                 resetState: true
             ))
-            ->dehydrated(fn ($state): bool => ! blank($state))
+            ->dehydrated(fn ($state): bool => filled($state))
             ->bulkToggleable()
             ->gridDirection('row')
             ->columns($columns ?? static::shield()->getCheckboxListColumns())
